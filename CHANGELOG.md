@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Give Firefox Send Context a cobalt arrow entering a navy terminal, matching the Tab Tether icon family while keeping the two toolbar actions distinct.
 - Check maintained JavaScript for correctness errors with `npm run lint` as part of the development and CI test gate.
 - Document the approved GNOME Shell version 8 installation path, explicit shortcut configuration, and PRIMARY selection limits; retain the approval gate for future uploads.
 - Run test files in isolated Node processes and expose a finite TypeScript runtime check through the repository-owned test wrapper.
