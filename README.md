@@ -36,7 +36,7 @@ devin-desktop --install-extension klondikemarlen.omp-send-context
 
 **Firefox:** install [OMP Send Context from Mozilla Add-ons](https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/). It works with selected text on eligible HTTP(S) pages, including GitHub pull requests. Firefox-protected pages and local files are excluded.
 
-The add-on can copy context to your clipboard without additional setup. For direct delivery to OMP, install the separate Linux native-messaging host using the [Firefox setup guide](docs/product/firefox.md#install-the-linux-native-messaging-host).
+The add-on can copy context to your clipboard without additional setup. For direct delivery to OMP, use the [Firefox setup guide](docs/product/firefox.md#install-the-linux-native-messaging-host) to install the separate Linux native-messaging host. It covers APT setup and migration from the old PPA on Ubuntu 26.04 `amd64`, plus installation from a checkout.
 
 ## Send context
 

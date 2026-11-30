@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Keep the Firefox native host on APT for Ubuntu 26.04 `amd64`, with updates from the dedicated OBS archive and a documented upgrade path from the Launchpad PPA.
 - Give Firefox Send Context a cobalt arrow entering a navy terminal, matching the Tab Tether icon family while keeping the two toolbar actions distinct.
 - Check maintained JavaScript for correctness errors with `npm run lint` as part of the development and CI test gate.
 - Document the approved GNOME Shell version 8 installation path, explicit shortcut configuration, and PRIMARY selection limits; retain the approval gate for future uploads.
