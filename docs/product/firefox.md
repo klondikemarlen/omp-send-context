@@ -16,15 +16,27 @@ Firefox-protected pages (including Firefox internal pages and AMO), `file:` page
 
 ## Install the Linux native-messaging host
 
-The host is a separate local process that connects the add-on to OMP. On Ubuntu 26.04 (Resolute), the recommended route is the PPA package. It includes a statically linked Go host and does not install or require the Node.js runtime:
+On Ubuntu 26.04 (Resolute) `amd64`, install `omp-send-context-firefox-host` through APT from the project's Open Build Service (OBS) archive. See the [archive and upgrade verification](https://github.com/klondikemarlen/omp-send-context/issues/206#issuecomment-7292554832) and the [system Firefox delivery check](https://github.com/klondikemarlen/omp-send-context/issues/206#issuecomment-7292639366) for the first OBS release.
 
-```bash
-sudo add-apt-repository ppa:klondikemarlen/omp-send-context
-sudo apt update
-sudo apt install omp-send-context-firefox-host
-```
+1. Download the project's [`omp-send-context.sources`](https://raw.githubusercontent.com/klondikemarlen/omp-send-context/main/docs/product/omp-send-context.sources). It embeds the archive key in `Signed-By`, so the key is trusted only for this source. The verified key fingerprint is `9CB2 A1E5 FD2D 8AAB 09E2 F7EF 63D3 9F6D FDEC F84E`.
+2. From the directory containing the downloaded file, add it and refresh APT. If the old Launchpad PPA is configured, leave it enabled for now.
 
-For system Firefox, the package installs the host and system native-messaging manifest. For Firefox installed through Snap or Flatpak, install the sandbox proxy and register its per-user manifest:
+   ```bash
+   sudo install -m 0644 omp-send-context.sources /etc/apt/sources.list.d/omp-send-context.sources
+   sudo apt update -o APT::Update::Error-Mode=any
+   apt-cache policy omp-send-context-firefox-host
+   ```
+
+3. In the `apt-cache policy` version table, require OBS to be the only archive listed for the candidate version. Look for `download.opensuse.org/repositories/home:/klondikemarlen:/omp-send-context/xUbuntu_26.04`. If replacing the PPA install, also require the candidate to be newer than the version on the `Installed:` line (compare Debian versions with `dpkg --compare-versions CANDIDATE gt INSTALLED`, substituting the listed versions). Stop if the refresh or either applicable check fails. Otherwise install and confirm the version printed by `dpkg-query` matches the candidate:
+
+   ```bash
+   sudo apt install omp-send-context-firefox-host
+   dpkg-query -W omp-send-context-firefox-host
+   ```
+
+4. After verifying the OBS installation, you can disable the old `ppa:klondikemarlen/omp-send-context` entry in `/etc/apt/sources.list.d/`. For a deb822 `.sources` file, set `Enabled: no` in its PPA stanza; for a `.list` file, comment out only the PPA line. Refresh APT and check that `apt-cache policy omp-send-context-firefox-host` still lists OBS. The old archive remains available but does not receive new releases.
+
+For system Firefox, restart the browser and send a known text selection to a fresh OMP prompt. Confirm the selection arrives in the prompt without pasting from the clipboard. If it does not, use the [native host QA checks](/docs/qa-scenarios/firefox.md#check-native-host-registration) to diagnose registration. For Firefox installed through Snap or Flatpak, install the sandbox proxy and register its per-user manifest:
 
 ```bash
 sudo apt install xdg-native-messaging-proxy
@@ -33,7 +45,7 @@ omp-send-context-install-firefox-host --sandboxed
 
 Run `omp-send-context-install-firefox-host --sandboxed` as your normal desktop user, not with `sudo`. On other distributions install the equivalent `xdg-native-messaging-proxy` package when needed. Review the [proxy security warning](https://github.com/flatpak/xdg-native-messaging-proxy#readme) before enabling it.
 
-For development or distributions without the PPA, install from a checkout; this route uses the Node.js host and requires Node.js 20 or newer:
+For development or on other distributions, [set up Node.js 20 or newer](/docs/qa-scenarios/firefox.md#prerequisites) and install from a checkout:
 
 ```bash
 # System Firefox
@@ -51,7 +63,7 @@ After host registration, start a fresh OMP process and restart Firefox if it has
 
 Run `/ide` in the intended OMP terminal, then send the selected page context. This selects that console once; later real activity in another console can change the destination. Both native-host installation routes discover the most recently active live console, including across other `omp` or `ompi` instances starting, stopping, or restarting in the background.
 
-If Firefox still delivers to another terminal after `/ide`, update the **native host**, not only the OMP plugin or Firefox add-on. For the PPA installation, run `sudo apt update && sudo apt install --only-upgrade omp-send-context-firefox-host`; for the checkout installation, update the checkout used by its launcher. Restart Firefox if it retains an older host connection. See the [multiple-session QA scenario](/docs/qa-scenarios/firefox.md#7-multiple-omp-sessions) for the routing acceptance check.
+If Firefox still delivers to another terminal after `/ide`, update the **native host**, not only the OMP plugin or Firefox add-on. For an APT installation, repeat the [APT candidate and install checks](#install-the-linux-native-messaging-host) before updating. For the checkout installation, update the checkout used by its launcher. Restart Firefox if it retains an older host connection. See the [multiple-session QA scenario](/docs/qa-scenarios/firefox.md#7-multiple-omp-sessions) for the routing acceptance check.
 
 ## Clipboard fallback
 
