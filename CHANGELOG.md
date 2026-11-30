@@ -16,6 +16,11 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## 2.10.0
+
+- Accept generic GNOME context envelopes in the authenticated OMP bridge while retaining legacy Ptyxis envelopes.
+- Prepare GNOME companion version 9 with an exact application blocklist, bounded application-local accessibility capture, and focus-change rejection; retain the separate shortcut and paused GNOME submission gate.
+
 ## 2.9.2
 
 - Select the receiving console on Linux focus-in without typing or running `/ide` on OMP 19.2, which no longer forwards focus reports to extension input listeners.
