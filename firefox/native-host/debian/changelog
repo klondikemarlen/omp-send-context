@@ -1,3 +1,10 @@
+omp-send-context-firefox-host (1.7.5) resolute; urgency=medium
+
+  * Prepare the first OBS build of the Firefox native host with a Debian
+    version newer than 1.7.5~ppa1. The host runtime is unchanged.
+
+ -- Marlen Brunner <klondikemarlen@gmail.com>  Mon, 30 Nov 2026 14:02:33 -0700
+
 omp-send-context-firefox-host (1.7.5~ppa1) resolute; urgency=medium
 
   * Resolve the latest active live console from the per-instance registry.
