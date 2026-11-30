@@ -61,6 +61,41 @@ For a native-host-only fix, leave the unchanged add-on and OMP/Marketplace versi
 
 After publication, observe the exact package version in the signed PPA index and install from that channel. Check the installed package version and the host executable selected by Firefox's manifest, then repeat native-message delivery using that installed executable. A locally compiled candidate or extracted package is useful pre-install QA, but is not proof of an apt/system installation. Missing sudo authentication blocks installation, not publication; report these outcomes separately.
 
+## Validate an APT Publisher Cutover
+
+Keep the existing `omp-send-context-firefox-host` package name and PPA install instructions until the replacement passes release QA. [The OBS migration issue](https://github.com/klondikemarlen/omp-send-context/issues/206) owns the target and records the release evidence. The AMO add-on and VS Code/OMP distribution do not change.
+
+### Prepare the OBS Release
+
+1. Confirm the dedicated permanent OBS project, the source package `omp-send-context-firefox-host`, and the authorized uploader. Verify the actual build repository and worker architecture in OBS project metadata. The existing supported Ubuntu client is Resolute `amd64`; the compiled Go binary is architecture-specific. A worker architecture alone does not establish support for additional APT clients.
+2. Obtain the latest published Resolute `amd64` PPA version from [Launchpad](https://launchpad.net/~klondikemarlen/+archive/ubuntu/omp-send-context). Set `ppa_version` to that full Debian version, including any epoch or revision. Set `release_commit` to the full, reviewed release commit from this repository. From the repository root, export and build only that commit's native-host source:
+
+   ```bash
+   (
+     set -eu
+     build_dir=$(mktemp -d)
+     printf 'Build artifacts: %s\n' "$build_dir"
+     git archive --format=tar --output="$build_dir/release.tar" "$release_commit" firefox/native-host
+     tar -xf "$build_dir/release.tar" -C "$build_dir"
+     cd "$build_dir/firefox/native-host"
+     version=$(dpkg-parsechangelog -S Version)
+     dpkg --compare-versions "$version" gt "$ppa_version"
+     dpkg-buildpackage -S -d -us -uc
+     cd ..
+     dpkg-source --require-strong-checksums -x "omp-send-context-firefox-host_${version#*:}.dsc" verified-source
+   )
+   ```
+
+   `dpkg-source` checks the referenced files on extraction. This local build is unsigned; verify the checksums in the final `.dsc` and record the release commit and source hashes before uploading the `.dsc` **and every file it references**. Build and inspect the corresponding `amd64` binary in OBS before enabling publication. Do not use another project's archive as a staging or installation source.
+
+### Verify Archive Trust and the Installed Host
+
+1. Obtain the full fingerprint of the authorized archive signing key from a trusted source independent of the download archive, such as an authenticated confirmation from its maintainer. Compare it to the downloaded key's full fingerprint. Do not use the downloaded key or its self-reported fingerprint as the trust anchor. Prepare a project-specific deb822 `.sources` file using the verified permanent URL and `Signed-By` with the verified public key (embedded or in a dedicated keyring). Never add it to global APT trust.
+2. In disposable Resolute `amd64`, inspect the signed `InRelease` (or `Release` and `Release.gpg`) against only that key. Follow the signed SHA-256 digest to the applicable `Packages` index and compare the index's package name, full version, architecture and SHA-256 against the downloaded `.deb`. Stop on any mismatch. Inspect the binary metadata with `dpkg-deb -f "$deb" Package Version Architecture`.
+3. Install the latest PPA version in that disposable environment. Add the verified OBS `.sources` **alongside** the PPA and run `apt-get update -o APT::Update::Error-Mode=any`, then `apt-cache policy omp-send-context-firefox-host`. Require the expected version to be the candidate and its source to be the verified permanent OBS archive; stop if another archive also offers the candidate version. Upgrade through APT, then confirm the installed package name, version, and architecture with `dpkg-query -W`. Remove the package and reinstall the exact OBS version, confirming APT reports that archive as the source and checking the installed version again. Do not perform these steps on your normal workstation.
+4. Start a fresh Firefox process and profile with no checkout host manifest or launcher. Confirm the package owns the system manifest and executable, the manifest names the installed executable and allows the shipped add-on ID, and the add-on delivers selected text to a fresh OMP process with `native:succeeded`. Follow the [Firefox QA scenario](/docs/qa-scenarios/firefox.md#fresh-profile-setup) for the send test; for sandboxed Firefox, follow its proxy registration prerequisites. A direct executable probe or clipboard fallback does not prove Firefox can discover the packaged host.
+5. Only after archive and install QA pass, publish the verified `.sources` file and update the [Firefox product guide](/docs/product/firefox.md#install-the-linux-native-messaging-host), the QA prerequisites, and this publishing workflow. Explain how to disable only the old PPA source after confirming the OBS candidate and successful upgrade. Keep the old archive available; stop new Launchpad uploads at cutover.
+
 ## Build the AMO upload artifact
 
 From the release checkout:
