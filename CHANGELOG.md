@@ -2,11 +2,8 @@
 
 ## Unreleased
 
-## 2.10.0
-
-- Accept generic GNOME context envelopes in the authenticated OMP bridge while retaining legacy Ptyxis envelopes.
-- Prepare GNOME companion version 9 with an exact application blocklist, bounded application-local accessibility capture, and focus-change rejection; retain the separate shortcut and paused GNOME submission gate.
-
+- Give Firefox Send Context a cobalt arrow entering a navy terminal, matching the Tab Tether icon family while keeping the two toolbar actions distinct.
+- Check maintained JavaScript for correctness errors with `npm run lint` as part of the development and CI test gate.
 - Document the approved GNOME Shell version 8 installation path, explicit shortcut configuration, and PRIMARY selection limits; retain the approval gate for future uploads.
 - Run test files in isolated Node processes and expose a finite TypeScript runtime check through the repository-owned test wrapper.
 - Remove source/copy-pinning and signing-argument tests; keep behavioral coverage while allowing the development suite to run from dirty checkouts.
@@ -18,6 +15,15 @@
 - Use explanatory selection/session names, exercise cancellation and stale failures under GJS, and require native GJS coverage in CI.
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
+
+## 2.10.0
+
+- Accept generic GNOME context envelopes in the authenticated OMP bridge while retaining legacy Ptyxis envelopes.
+- Prepare GNOME companion version 9 with an exact application blocklist, bounded application-local accessibility capture, and focus-change rejection; retain the separate shortcut and paused GNOME submission gate.
+
+## 2.9.2
+
+- Select the receiving console on Linux focus-in without typing or running `/ide` on OMP 19.2, which no longer forwards focus reports to extension input listeners.
 
 ## 2.9.1
 
