@@ -25,7 +25,19 @@ Confirm `omp-send-context@2.0.0` or newer is listed.
   ```
 
 - **Native-host installation:** Follow the [Firefox setup guide](/docs/product/firefox.md#install-the-linux-native-messaging-host) for the OBS package on Ubuntu 26.04 (Resolute) `amd64`, sandbox proxy registration for Snap or Flatpak, or the source-checkout install.
-- **Native-host registration:** For the APT package, confirm `/usr/lib/mozilla/native-messaging-hosts/omp_send_context.json` points to `/usr/bin/omp-send-context-native-host`; for the checkout path, confirm the active manifest points to `~/.local/share/omp-send-context/omp_send_context-host`, which invokes the checkout host script. Both manifests must allowlist `omp-send-context@klondikemarlen.github.io`. Do not place the manifest in a Snap/Flatpak-private directory. Reload the add-on or fully restart Firefox if the new registration is not picked up live; start a fresh OMP process and require `native:succeeded` in the debug log for native-delivery QA. Clipboard fallback alone does not pass the native-delivery gate.
+
+### Check Native Host Registration
+
+For a clean system Firefox test of the APT package, use a user without a checkout manifest. Compare the installed files with the [Debian install rules](/firefox/native-host/debian/rules) and the [recorded OBS package check](https://github.com/klondikemarlen/omp-send-context/issues/206#issuecomment-7292554832):
+
+```bash
+dpkg -S /usr/lib/mozilla/native-messaging-hosts/omp_send_context.json /usr/bin/omp-send-context-native-host
+cat /usr/lib/mozilla/native-messaging-hosts/omp_send_context.json
+```
+
+Require `omp-send-context-firefox-host` to own both paths. Require the manifest's `path` to name the packaged executable and its `allowed_extensions` to include the ID in [`firefox/manifest.json`](/firefox/manifest.json). Stop on a mismatch.
+
+For the checkout path, confirm the active manifest points to the executable launcher at `~/.local/share/omp-send-context/omp_send_context-host`. Both manifests must allowlist `omp-send-context@klondikemarlen.github.io`. Do not place the manifest in a Snap/Flatpak-private directory. Reload the add-on or fully restart Firefox if the new registration is not picked up live; start a fresh OMP process and require `native:succeeded` in the debug log for native-delivery QA. Clipboard fallback alone does not pass the native-delivery gate. The [recorded system Firefox check](https://github.com/klondikemarlen/omp-send-context/issues/206#issuecomment-7292639366) does not establish sandbox proxy coverage.
 
 The `selenium-webdriver` development dependency is available for driver-based browser automation. Selenium Manager obtains a compatible geckodriver when the test environment permits it; these manual steps remain the source of truth for user-visible acceptance.
 
