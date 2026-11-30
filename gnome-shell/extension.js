@@ -33,14 +33,12 @@ export default class OmpSendContextExtension extends Extension {
   }
 
   async captureFocusedPtyxisSelection(captureSession) {
-    const ptyxisContext = findFocusedPtyxisContext()
-    if (!ptyxisContext) {
-      Main.notify(EXTENSION_NAME, "Focus a Ptyxis terminal to send terminal context.")
-      return
-    }
+    const window = global.display.focus_window
+    const ptyxisContext = findFocusedPtyxisContext(window)
+    if (!ptyxisContext) return
 
     const selectionText = await getPrimarySelectionText()
-    if (!this.isCurrentCaptureSession(captureSession)) {
+    if (!this.isCurrentCaptureSession(captureSession) || global.display.focus_window !== window) {
       return
     }
     if (!selectionText || selectionText.trim().length === 0) {
@@ -57,13 +55,15 @@ export default class OmpSendContextExtension extends Extension {
       return
     }
 
-    if (!this.isCurrentCaptureSession(captureSession)) {
+    if (!this.isCurrentCaptureSession(captureSession) || global.display.focus_window !== window) {
       return
     }
 
     try {
       await captureSession.bridge.send(bridgeState, envelope)
-      this.notifyCurrentSession(captureSession, "Context sent to OMP.")
+      if (global.display.focus_window === window) {
+        this.notifyCurrentSession(captureSession, "Context sent to OMP.")
+      }
     } catch (error) {
       this.reportFailure(captureSession, `Unable to send context: ${error.message}`)
     }
@@ -87,8 +87,7 @@ export default class OmpSendContextExtension extends Extension {
   }
 }
 
-function findFocusedPtyxisContext() {
-  const focusWindow = global.display.focus_window
+function findFocusedPtyxisContext(focusWindow) {
   if (!focusWindow) {
     return null
   }
