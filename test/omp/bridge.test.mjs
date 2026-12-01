@@ -19,9 +19,11 @@ async function withBridge(
 ) {
   const originalHome = process.env.HOME
   const originalPort = process.env.OMP_CONTEXT_BRIDGE_PORT
+  const originalRuntimeDirectory = process.env.XDG_RUNTIME_DIR
   const homeDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "omp-send-context-"))
   process.env.HOME = homeDirectory
   process.env.OMP_CONTEXT_BRIDGE_PORT = String(port)
+  delete process.env.XDG_RUNTIME_DIR
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform")
   Object.defineProperty(process, "platform", { ...originalPlatform, value: platform })
   const pluginsLockFile = path.join(homeDirectory, ".omp", "plugins", "omp-plugins.lock.json")
@@ -97,6 +99,9 @@ async function withBridge(
       delete process.env.OMP_CONTEXT_BRIDGE_PORT
     } else {
       process.env.OMP_CONTEXT_BRIDGE_PORT = originalPort
+    }
+    if (originalRuntimeDirectory !== undefined) {
+      process.env.XDG_RUNTIME_DIR = originalRuntimeDirectory
     }
     Object.defineProperty(process, "platform", originalPlatform)
     process.stdout.write = originalStdoutWrite
