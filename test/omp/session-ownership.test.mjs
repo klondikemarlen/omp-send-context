@@ -11,9 +11,11 @@ const DIAGNOSTICS_DIRECTORY = ".omp/agent/send-context-diagnostics"
 async function createHarness() {
   const originalHome = process.env.HOME
   const originalPort = process.env.OMP_CONTEXT_BRIDGE_PORT
+  const originalRuntimeDirectory = process.env.XDG_RUNTIME_DIR
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "omp-session-ownership-"))
   process.env.HOME = home
   process.env.OMP_CONTEXT_BRIDGE_PORT = "0"
+  delete process.env.XDG_RUNTIME_DIR
 
   const lockFile = path.join(home, ".omp/plugins/omp-plugins.lock.json")
   await fs.mkdir(path.dirname(lockFile), { recursive: true })
@@ -100,6 +102,9 @@ async function createHarness() {
       process.env.HOME = originalHome
       if (originalPort === undefined) delete process.env.OMP_CONTEXT_BRIDGE_PORT
       else process.env.OMP_CONTEXT_BRIDGE_PORT = originalPort
+      if (originalRuntimeDirectory !== undefined) {
+        process.env.XDG_RUNTIME_DIR = originalRuntimeDirectory
+      }
       await fs.rm(home, { recursive: true, force: true })
     },
   }
