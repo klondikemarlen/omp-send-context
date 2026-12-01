@@ -149,7 +149,7 @@ async function hostAccessStatus(tabUrl) {
 }
 
 async function deliver(envelope, tabId) {
-  await recordDebug("native:starting")
+  void recordDebug("native:starting")
   try {
     const response = await browser.runtime.sendNativeMessage(NATIVE_HOST_NAME, envelope)
     if (response?.ok !== true) {
