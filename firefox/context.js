@@ -148,7 +148,7 @@
             )
             .join("; ")
     const permalink = buildDiffPermalink(document, locations)
-    const headCommit = extractGithubCommit(document)
+    const headCommit = extractGithubHeadCommit(document)
     return {
       file: files[0],
       version:
@@ -191,7 +191,7 @@
       : undefined
   }
 
-  function extractGithubCommit(document) {
+  function extractGithubHeadCommit(document) {
     const headAttributes = [
       ...(document.querySelectorAll?.(
         "[data-head-sha], [data-head-commit-sha], [data-pull-request-head-sha]"
@@ -206,9 +206,22 @@
       return headCommit
     }
 
-    return [...(document.querySelectorAll?.("[data-commit], a[data-commit]") ?? [])]
-      .map((node) => node.getAttribute?.("data-commit"))
-      .find((value) => /^[0-9a-f]{7,40}$/i.test(value ?? ""))
+    // On a single-commit or filtered view, the comparison can end before the PR head.
+    const page = new URL(document.location.href)
+    const filesView = /^(\/[^/]+\/[^/]+\/pull\/\d+)\/(?:files|changes)\/?$/.exec(page.pathname)
+    if (!filesView || page.search) return undefined
+
+    const menu = document.querySelector?.('details-menu[src*="/show_toc?"]')
+    const source = menu?.getAttribute("src")
+    if (!source) return undefined
+
+    const comparison = URL.parse(source, page)
+    if (comparison?.origin !== page.origin || comparison.pathname !== `${filesView[1]}/show_toc`) {
+      return undefined
+    }
+
+    const endCommit = comparison.searchParams.get("sha2")
+    return /^[0-9a-f]{40}$/i.test(endCommit ?? "") ? endCommit : undefined
   }
 
   function lineRange(lines) {
