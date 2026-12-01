@@ -1,6 +1,6 @@
 # VS Code-compatible editor
 
-Use the editor client when you want to send the active VS Code or Devin Desktop selection to OMP. The default shortcut is `Ctrl+Alt+K` on Linux and Windows, or `Cmd+Alt+K` on macOS. It is available while an editor has focus.
+Use the editor client when you want to send the active VS Code or Devin Desktop selection to OMP. The default shortcut is `Ctrl+Alt+J` on Linux and Windows, or `Cmd+Alt+J` on macOS. It is available while an editor has focus.
 
 ## Install or update
 
@@ -39,7 +39,7 @@ After changing the OMP plugin, restart every running OMP console. On OMP 18.11.1
 
 Configure these in **Settings → Extensions → OMP Send Context for VS Code** (or in settings JSON):
 
-- `ompContext.insertMode`: controls `Ctrl+Alt+K` / `Cmd+Alt+K`.
+- `ompContext.insertMode`: controls `Ctrl+Alt+J` / `Cmd+Alt+J`.
   - `agentHandoff` (default) inserts a bounded `# OMP Agent Handoff` packet with the active editor reference and workspace root.
   - `editorContext` inserts the smaller active-file/selection prompt.
 - `ompContext.contentMode`: controls how selected text is represented in either mode.
