@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Find the send shortcut, logging controls, and clipboard feedback in a redesigned Firefox popup that matches OMP Tab Tether.
 - Keep the Firefox native host on APT for Ubuntu 26.04 `amd64`, with updates from the dedicated OBS archive and a documented upgrade path from the Launchpad PPA.
 - Give Firefox Send Context a cobalt arrow entering a navy terminal, matching the Tab Tether icon family while keeping the two toolbar actions distinct.
 - Check maintained JavaScript for correctness errors with `npm run lint` as part of the development and CI test gate.
