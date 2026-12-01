@@ -8,7 +8,6 @@ const popupSource = await fs.readFile(new URL("../../firefox/popup.js", import.m
 test("when the user toggles debug logging, the popup updates its pressed state", async () => {
   // Arrange
   const debugButton = {
-    querySelector: () => ({ textContent: "" }),
     setAttribute(name, value) {
       this[name] = value
     },
@@ -17,11 +16,13 @@ test("when the user toggles debug logging, the popup updates its pressed state",
     },
   }
   const copyButton = { addEventListener() {} }
+  const loggingState = { textContent: "" }
   const status = { textContent: "" }
   const version = { textContent: "" }
   let debugEnabled = false
   const elements = new Map([
     ["#debug", debugButton],
+    ["#logging-state", loggingState],
     ["#copy", copyButton],
     ["#status", status],
     ["#version", version],
@@ -49,6 +50,7 @@ test("when the user toggles debug logging, the popup updates its pressed state",
 
   await new Promise((resolve) => setImmediate(resolve))
   const initialPressed = debugButton["aria-pressed"]
+  const initialState = loggingState.textContent
 
   // Act
   await debugButton.listener()
@@ -56,6 +58,8 @@ test("when the user toggles debug logging, the popup updates its pressed state",
   // Assert
   assert.equal(initialPressed, "false")
   assert.equal(debugButton["aria-pressed"], "true")
+  assert.equal(initialState, "Off")
+  assert.equal(loggingState.textContent, "On")
 })
 
 test("when the popup opens, it displays the installed add-on version", () => {
@@ -63,11 +67,11 @@ test("when the popup opens, it displays the installed add-on version", () => {
   const version = { textContent: "" }
   const button = {
     addEventListener() {},
-    querySelector: () => ({ textContent: "" }),
     setAttribute() {},
   }
   const elements = new Map([
     ["#debug", button],
+    ["#logging-state", { textContent: "" }],
     ["#copy", button],
     ["#status", { textContent: "" }],
     ["#version", version],

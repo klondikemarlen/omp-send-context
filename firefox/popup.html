@@ -9,240 +9,146 @@
     <title>OMP Send Context</title>
     <style>
       :root {
-        color-scheme: dark;
-        font-family: Inter, system-ui, sans-serif;
-        background: #10141a;
-        color: #dfe2eb;
+        color-scheme: light;
+        font:
+          14px/1.5 system-ui,
+          sans-serif;
+        color: #21324b;
+        background: #f2f5fb;
+        --muted: #516077;
+        --border: #c5cedc;
+        --accent: #304db6;
+        --tint: #e9effd;
       }
+
       * {
         box-sizing: border-box;
       }
+
       body {
-        width: 220px;
-        min-height: 350px;
-        height: 350px;
+        width: 352px;
         margin: 0;
-        display: flex;
-        flex-direction: column;
-        overflow: hidden;
-        background: #10141a;
-        color: #dfe2eb;
-        font-size: 14px;
+        padding: 16px;
       }
+
       header,
+      .card-heading,
+      .actions,
       footer {
         display: flex;
         align-items: center;
-        border-color: #45464d;
-        background: #181c22;
-      }
-      header {
-        min-height: 40px;
         gap: 8px;
-        padding: 8px 12px;
-        border-bottom: 1px solid #45464d;
       }
+
       .brand-mark {
-        width: 22px;
-        height: 22px;
-        flex: 0 0 auto;
+        width: 44px;
+        height: 44px;
+        padding: 7px;
+        background: var(--tint);
+        border: 1px solid var(--border);
+        border-radius: 11px;
       }
+
+      h1,
+      h2,
+      p {
+        margin: 0;
+      }
+
       h1 {
-        min-width: 0;
-        margin: 0;
-        overflow: hidden;
-        color: #dfe2eb;
-        font-size: 16px;
-        font-weight: 600;
-        letter-spacing: -0.005em;
-        line-height: 20px;
-        text-overflow: ellipsis;
-        white-space: nowrap;
+        font-size: 20px;
+        line-height: 1.2;
       }
-      main {
-        flex: 1;
-        display: flex;
-        flex-direction: column;
-        gap: 8px;
-        min-height: 0;
-        overflow-y: auto;
-        padding: 10px 14px 4px;
+
+      h2 {
+        font-size: 15px;
       }
+
+      .intro {
+        margin: 12px 0 16px;
+      }
+
+      main,
       section {
-        display: flex;
-        flex-direction: column;
-        gap: 2px;
+        display: grid;
+        gap: 10px;
       }
-      .section-label {
-        margin: 0;
-        color: #c6c6cd;
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        line-height: 14px;
-        text-transform: uppercase;
+
+      section {
+        padding: 14px;
+        border: 1px solid var(--border);
+        border-radius: 12px;
+        background: white;
       }
-      .card {
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        min-height: 40px;
-        padding: 6px;
-        border: 1px solid #45464d;
+
+      .shortcut {
+        padding: 9px 12px;
         border-radius: 6px;
-        background: #1c2026;
+        background: var(--tint);
+        color: var(--accent);
       }
-      .context-card {
-        align-items: flex-start;
-      }
-      .steps {
-        display: grid;
-        gap: 4px;
-      }
-      .step {
-        display: grid;
-        grid-template-columns: 14px 1fr;
-        gap: 4px;
-        color: #dfe2eb;
-        font-size: 11px;
-        line-height: 16px;
-      }
-      .step-number {
-        color: #67df70;
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-weight: 600;
-      }
-      .fallback-note {
-        margin: 4px 0 0;
-        color: #909097;
-        font:
-          11px/14px Inter,
-          system-ui,
-          sans-serif;
-      }
-      .context-icon {
-        flex: 0 0 auto;
-        margin-top: 1px;
-        color: #909097;
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        font-size: 16px;
-        line-height: 18px;
-      }
-      .card-title {
-        color: #dfe2eb;
-        font-weight: 600;
-        line-height: 18px;
-      }
-      .card-detail {
-        margin-top: 2px;
-        color: #c6c6cd;
-        font-size: 11px;
-        line-height: 14px;
-      }
-      .status-row {
-        display: flex;
-        align-items: center;
-        justify-content: space-between;
-        gap: 8px;
-      }
-      .status-pill {
-        display: inline-flex;
-        align-items: center;
-        gap: 4px;
-        padding: 1px 5px;
-        border: 1px solid rgb(63 185 80 / 30%);
-        border-radius: 999px;
-        color: #67df70;
-        font-size: 10px;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        line-height: 14px;
-        text-transform: uppercase;
+
+      kbd {
+        font: inherit;
+        font-weight: 650;
         white-space: nowrap;
       }
-      .status-dot {
-        width: 6px;
-        height: 6px;
-        border-radius: 50%;
-        background: #67df70;
+
+      .note,
+      footer {
+        color: var(--muted);
       }
+
+      .card-heading,
+      footer {
+        justify-content: space-between;
+      }
+
+      #logging-state {
+        padding: 2px 9px;
+        border-radius: 999px;
+        background: var(--tint);
+        color: var(--accent);
+        font-weight: 650;
+      }
+
       .actions {
-        display: grid;
-        gap: 6px;
+        flex-wrap: wrap;
       }
+
       button {
-        width: 100%;
-        display: flex;
-        align-items: center;
-        gap: 8px;
-        padding: 5px 8px;
-        border: 1px solid #45464d;
+        padding: 6px 10px;
+        border: 1px solid var(--border);
         border-radius: 6px;
-        background: transparent;
-        color: #dfe2eb;
-        font:
-          400 13px/18px Inter,
-          system-ui,
-          sans-serif;
-        text-align: left;
+        background: white;
+        color: inherit;
+        font: inherit;
+        font-weight: 600;
         cursor: pointer;
       }
+
       button:hover {
-        background: #31353c;
+        border-color: var(--accent);
+        background: var(--tint);
       }
-      button:focus-visible {
-        outline: 2px solid #58a6ff;
+
+      :focus-visible {
+        outline: 2px solid var(--accent);
         outline-offset: 2px;
       }
-      button[aria-pressed="true"] {
-        border-color: #8b949e;
-        background: #21262d;
+
+      #status:not(:empty) {
+        margin-top: 10px;
       }
-      button[aria-pressed="true"]:hover {
-        background: #30363d;
-      }
-      .button-icon {
-        width: 14px;
-        color: #67df70;
-        font-family: "JetBrains Mono", ui-monospace, monospace;
-        text-align: center;
-      }
-      #status {
-        min-height: 14px;
-        margin-top: 2px;
-        color: #909097;
-        font:
-          10px/14px "JetBrains Mono",
-          ui-monospace,
-          monospace;
-        overflow-wrap: anywhere;
-      }
+
       footer {
-        min-height: 32px;
-        justify-content: space-between;
-        padding: 6px 12px;
-        font-size: 10px;
-        border-top: 1px solid #45464d;
-        color: #909097;
-        font-weight: 600;
-        letter-spacing: 0.05em;
-        text-transform: uppercase;
+        padding: 10px 2px 0;
+        font-size: 13px;
       }
-      footer nav {
-        display: flex;
-        gap: 12px;
-      }
-      footer a {
-        color: #c6c6cd;
-        text-decoration: none;
-      }
-      footer a:hover,
-      footer a:focus-visible {
-        color: #67df70;
-      }
-      footer a:focus-visible {
-        outline: 2px solid #58a6ff;
-        outline-offset: 2px;
+
+      a {
+        color: var(--accent);
+        text-underline-offset: 2px;
       }
     </style>
   </head>
@@ -255,63 +161,43 @@
       />
       <h1>OMP Send Context</h1>
     </header>
+    <p class="intro">Send selected text and its page link to your active OMP prompt.</p>
     <main>
-      <section aria-labelledby="quick-start-label">
-        <h2
-          id="quick-start-label"
-          class="section-label"
-        >
-          Quick start
-        </h2>
-        <div class="card context-card">
-          <div class="steps">
-            <div class="step">
-              <span class="step-number">1</span><span>Select text on a web page</span>
-            </div>
-            <div class="step"><span class="step-number">2</span><span>Press Ctrl+Alt+K</span></div>
-            <div class="step">
-              <span class="step-number">3</span
-              ><span>OMP receives the page and selection context</span>
-            </div>
-            <p class="fallback-note">
-              If direct delivery is unavailable, context is copied to your clipboard.
-            </p>
-          </div>
-        </div>
+      <section aria-labelledby="send-heading">
+        <h2 id="send-heading">Send a selection</h2>
+        <p class="shortcut">
+          Select text on a page, then press <kbd>Ctrl+Alt+K</kbd> (<kbd>⌘+Alt+K</kbd> on Mac).
+        </p>
+        <p class="note">If OMP is unavailable, paste the context from your clipboard instead.</p>
       </section>
-      <section
-        class="actions"
-        aria-label="Debug actions"
-      >
-        <button
-          id="debug"
-          type="button"
-        >
-          <span
-            class="button-icon"
-            aria-hidden="true"
-            >!</span
-          >
-          <span>Enable debug logging</span>
-        </button>
-        <button
-          id="copy"
-          class="secondary"
-          type="button"
-        >
-          <span
-            class="button-icon"
-            aria-hidden="true"
-            >⧉</span
-          >
-          <span>Copy debug log</span>
-        </button>
-        <div
-          id="status"
-          role="status"
-          aria-live="polite"
-        >
-          &gt; Debug logging is disabled.
+      <section aria-labelledby="debug-heading">
+        <div class="card-heading">
+          <h2 id="debug-heading">Debug logging</h2>
+          <span id="logging-state">—</span>
+        </div>
+        <p class="note">
+          Record delivery events for this Firefox session. The log excludes selected text and page
+          URLs.
+        </p>
+        <div>
+          <div class="actions">
+            <button
+              id="debug"
+              type="button"
+            >
+              Enable logging
+            </button>
+            <button
+              id="copy"
+              type="button"
+            >
+              Copy debug log
+            </button>
+          </div>
+          <p
+            id="status"
+            role="status"
+          ></p>
         </div>
       </section>
     </main>
@@ -322,7 +208,7 @@
           href="https://github.com/klondikemarlen/omp-send-context"
           target="_blank"
           rel="noreferrer"
-          >Docs</a
+          >Documentation</a
         >
       </nav>
     </footer>
