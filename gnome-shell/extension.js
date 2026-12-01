@@ -86,21 +86,21 @@ export default class OmpSendContextExtension extends Extension {
 }
 
 function findFocusedPtyxisContext() {
-  const focusWindow = global.display.focus_window
-  if (!focusWindow) {
+  const sourceWindow = global.display.focus_window
+  if (!sourceWindow) {
     return null
   }
 
   const application =
-    focusWindow.get_gtk_application_id() || focusWindow.get_wm_class() || "unknown application"
+    sourceWindow.get_gtk_application_id() || sourceWindow.get_wm_class() || "unknown application"
   if (!isPtyxisApplication(application)) {
     return null
   }
 
   return {
-    sourceWindow: focusWindow,
+    sourceWindow,
     application,
-    windowTitle: focusWindow.get_title() || "untitled window",
+    windowTitle: sourceWindow.get_title() || "untitled window",
   }
 }
 
