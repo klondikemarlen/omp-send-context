@@ -10,7 +10,6 @@ async function send(message) {
 
 function renderLoggingState(enabled) {
   loggingState.textContent = enabled ? "On" : "Off"
-  debugButton.textContent = enabled ? "Disable logging" : "Enable logging"
   debugButton.setAttribute("aria-pressed", String(enabled))
   status.textContent = ""
 }
