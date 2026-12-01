@@ -29,7 +29,11 @@ Before any GNOME upload is enabled or attempted, show the maintainer:
 2. Evidence for native GJS parsing and delivery, package/headless activation, fresh-session desktop delivery using that exact ZIP, and every `shexli` finding with its disposition.
 3. Relevant GNOME reviewer feedback, including the prior compiled-schema rejection and how the candidate addresses it.
 
-Only after this explanation, obtain the maintainer's explicit confirmation in the current conversation before any upload. A generic request to publish or release is not approval for a GNOME submission. Restore the uploader pause immediately after the authorized submission. Verify upload acceptance, external GNOME review, and active public listing separately for each new version; approval of version 8 does not establish any future candidate's status.
+Only after this explanation, obtain the maintainer's explicit confirmation in the current conversation before any upload. A generic request to publish or release is not approval for a GNOME submission. Restore the uploader pause immediately after the authorized submission.
+
+When replacing a pending submission, do not wait for manual withdrawal once the replacement ZIP has passed desktop acceptance and the maintainer has explicitly approved its upload. Read the **earlier version’s review history** to learn why it closed: the `Rejected` label alone does not distinguish automatic supersession from a reviewer’s decision. Check the replacement’s own review record for approval and the [public listing](https://extensions.gnome.org/extension/10625/omp-send-context/) for the version users can install.
+
+For example, the [version 9 review history](https://extensions.gnome.org/review/79304/) shows a withdrawal request followed by “Auto-rejected because of new version 10 was uploaded.” The [submission record](https://github.com/klondikemarlen/omp-send-context/pull/212#issuecomment-7318432421) reported that version 10 was awaiting review and version 8 was still active **at the time of upload**.
 
 ## VS Code Marketplace
 
