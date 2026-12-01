@@ -97,11 +97,8 @@ function findFocusedPtyxisContext() {
     return null
   }
 
-  return {
-    sourceWindow,
-    application,
-    windowTitle: sourceWindow.get_title() || "untitled window",
-  }
+  const windowTitle = sourceWindow.get_title() || "untitled window"
+  return { sourceWindow, application, windowTitle }
 }
 
 function getPrimarySelectionText() {
