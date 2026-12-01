@@ -105,7 +105,7 @@ Expected:
 ### 3. GitHub keyboard-shortcut delivery
 
 1. Select different source text on the same pull request.
-2. Press the configured **Send selected GitHub context to OMP** shortcut. The suggested default is `Ctrl+Alt+K` on Linux and Windows, or `Command+Alt+K` on macOS.
+2. Press the configured **Send selected GitHub context to OMP** shortcut. The suggested default is `Ctrl+Alt+J` on Linux and Windows, or `Command+Alt+J` on macOS.
 3. Inspect the OMP prompt.
 
 Expected: the same packet shape and single insertion as the context-menu path. The shortcut and context menu must capture the current selection, not the previous test selection.

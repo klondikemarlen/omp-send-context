@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
+- Add an opt-in Firefox handoff to the GNOME companion candidate: the desktop shortcut can request a rich browser selection without sending a key to the page or reading PRIMARY in Firefox.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
 - Firefox no longer labels an older commit from GitHub’s commit picker as the pull request head. If the diff does not identify the head, the handoff keeps the selected code and location without a head SHA.
 - Find the send shortcut, logging controls, and clipboard feedback in a redesigned Firefox popup that matches OMP Tab Tether.

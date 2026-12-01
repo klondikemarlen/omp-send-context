@@ -7,8 +7,8 @@ The Firefox add-on sends selected web-page context to OMP only when you explicit
 On an ordinary `http://` or `https://` page:
 
 1. Select text.
-2. Press `Ctrl+Alt+K` (Linux/Windows) or `Command+Alt+K` (macOS), or open the page context menu and choose **Send selection and link to OMP**.
-3. Check the active OMP prompt. The shortcut can be changed in Firefox's **about:addons → Manage Extension Shortcuts**.
+2. Press `Ctrl+Alt+J` (Linux/Windows) or `Command+Alt+J` (macOS), or open the page context menu and choose **Send selection and link to OMP**.
+3. Check the active OMP prompt. For a different binding, use Firefox's **about:addons → Manage Extension Shortcuts**. A custom binding takes precedence over the suggested default. For a shortcut that a website cannot intercept, see the [GNOME desktop handoff](gnome-shell.md#use-one-desktop-shortcut-in-firefox-and-ptyxis-candidate).
 
 A generic web page packet contains the document title when available, the page URL, and selected text in a fenced block under `## Web page`. On GitHub pull-request pages, the packet uses `## GitHub` and can include a selected diff file, version (`original` or `modified`), change kind, lines, a permalink, and a head commit SHA only when the page exposes it. The URL is retained even when the richer diff metadata is unavailable.
 
@@ -56,6 +56,8 @@ npm run install:firefox-host -- --sandboxed
 ```
 
 The checkout installer creates `~/.local/share/omp-send-context/omp_send_context-host` and registers `~/.mozilla/native-messaging-hosts/omp_send_context.json`. The manifest allowlists the extension ID `omp-send-context@klondikemarlen.github.io`. Do not copy it into `~/snap/firefox/` or another sandbox-private directory; the proxy discovers the normal host-manifest location.
+
+The optional GNOME handoff uses a second allowlisted native host, `omp_send_context_desktop`, in the same manifest directory. For checkout installs, its executable needs `/usr/bin/python3` with Gio (`python3-gi` and `gir1.2-glib-2.0` on Ubuntu). It carries shortcut requests, not selected text. Ordinary Firefox sends do not need this receiver.
 
 After host registration, start a fresh OMP process and restart Firefox if it has not picked up the registration. Native delivery requires both the Firefox add-on and this host. For troubleshooting delivery, see [Troubleshooting](troubleshooting.md).
 
