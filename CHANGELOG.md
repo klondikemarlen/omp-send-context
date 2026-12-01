@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
 - Firefox no longer labels an older commit from GitHub’s commit picker as the pull request head. If the diff does not identify the head, the handoff keeps the selected code and location without a head SHA.
 - Find the send shortcut, logging controls, and clipboard feedback in a redesigned Firefox popup that matches OMP Tab Tether.
 - Keep the Firefox native host on APT for Ubuntu 26.04 `amd64`, with updates from the dedicated OBS archive and a documented upgrade path from the Launchpad PPA.
