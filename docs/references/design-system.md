@@ -2,7 +2,11 @@
 
 This reference preserves the intended visual tokens for the extension's compact interfaces. It is design guidance, not an inventory of styles implemented by every client. Consult each component's source before asserting current rendered behavior.
 
-## Color tokens
+## Firefox toolbar popup
+
+Use the light OMP companion style: a pale blue-gray canvas, navy text, and white outlined cards. Give the send shortcut the strongest blue emphasis; keep debug actions secondary and show the logging state in words. Size the popup to its content and keep its footer in the normal document flow so feedback remains reachable at larger text sizes.
+
+## Dark surface color tokens
 
 | Token                        | Value     |
 | ---------------------------- | --------- |
@@ -72,7 +76,7 @@ Use monospace styles for payloads and file references, and `label-caps` for comp
 
 - Base spacing unit: `4px`; `xs` 4px, `sm` 8px, `md` 12px, `lg` 16px, `xl` 24px.
 - Radius tokens: `sm` 0.125rem, default 0.25rem, `md` 0.375rem, `lg` 0.5rem, `xl` 0.75rem, `full` 9999px.
-- Popup width: `220px`; gutter: `12px`.
+- Firefox popup width: `352px` with a `16px` gutter. Let controls wrap as text grows.
 - The intended shape language is soft-square: compact rounding for controls and surfaces, fully rounded status badges.
 
 ## Component guidance
