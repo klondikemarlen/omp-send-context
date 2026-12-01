@@ -63,19 +63,7 @@ gnome-extensions enable omp-send-context-gnome@klondikemarlen.github.io
 gnome-extensions info omp-send-context-gnome@klondikemarlen.github.io
 ```
 
-The extension schema intentionally defines no default shortcut. GNOME review guidance prohibits default clipboard shortcuts; configure an explicit, test-account-only shortcut using the installed schema:
-
-```bash
-UUID='omp-send-context-gnome@klondikemarlen.github.io'
-SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
-
-GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
-  gsettings set org.gnome.shell.extensions.omp-send-context \
-  desktop-shortcut "['<Control><Alt><Shift>j']"
-
-GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
-  gsettings get org.gnome.shell.extensions.omp-send-context desktop-shortcut
-```
+In the test account, open the **Extensions** app and open preferences for **OMP Send Context**. A fresh install should show no shortcut; an upgrade should show the existing binding. Start recording, press **Escape**, and confirm nothing changed. Record **Ctrl+Alt+Shift+J**, close preferences, then reopen them and confirm the shortcut persisted. Clear it, verify it is unassigned, and record it again for the delivery checks below. Do not add a custom command in GNOME Settings.
 
 The compositor owns the registered accelerator; there is no supported consume-and-re-send operation or shortcut pass-through.
 
