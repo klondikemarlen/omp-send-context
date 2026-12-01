@@ -20,6 +20,8 @@ const loadExtension = Function(
   "Extension",
   "createEnvelope",
   "isPtyxisApplication",
+  "handoffFirefoxContext",
+  "isFirefoxApplication",
   `${`${bridgeSource}\n${extensionSource}`
     .replace(/^import .*$/gm, "")
     .replace("export class", "class")
@@ -42,11 +44,17 @@ function createExtensionHarness(t) {
     focus_window: {
       get_gtk_application_id: () => "org.gnome.Ptyxis",
       get_title: () => "Project terminal",
+      get_wm_class: () => null,
     },
+    connect: () => 1,
+    disconnect: () => {},
   }
 
   const Gio = {
     _promisify: () => {},
+    Cancellable: class {
+      cancel() {}
+    },
     File: {
       new_for_path: () => ({
         load_contents_async: () => {
@@ -78,8 +86,8 @@ function createExtensionHarness(t) {
     build_filenamev: (parts) => parts.join("/"),
     get_home_dir: () => "/home/test",
   }
-  const Meta = { KeyBindingFlags: { NONE: 0 } }
-  const Shell = { ActionMode: { ALL: 0 } }
+  const Meta = { KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 } }
+  const Shell = { ActionMode: { NORMAL: 1 } }
   const Soup = {
     Message: {
       new: (_method, uri) => ({
@@ -110,6 +118,12 @@ function createExtensionHarness(t) {
     },
   }
   const Main = {
+    sessionMode: {
+      isLocked: false,
+      isGreeter: false,
+      connect: () => 1,
+      disconnect: () => {},
+    },
     wm: {
       addKeybinding: (_name, _settings, _flags, _modes, callback) => {
         shortcut = callback
@@ -134,7 +148,9 @@ function createExtensionHarness(t) {
     Main,
     Extension,
     createEnvelope,
-    isPtyxisApplication
+    isPtyxisApplication,
+    () => assert.fail("Ptyxis must not dispatch to Firefox"),
+    () => false
   )
   const extension = new ExtensionClass()
 

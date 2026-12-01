@@ -2,12 +2,15 @@ import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import { OmpBridgeClient } from "../../gnome-shell/bridge.js"
 import { createEnvelope, isPtyxisApplication } from "../../gnome-shell/context.js"
+import { handoffFirefoxContext, isFirefoxApplication } from "../../gnome-shell/firefox.js"
+import { startFirefoxService } from "./firefox-service.js"
 
 const action = ARGV[0]
 const [, extensionSourceBytes] = GLib.file_get_contents(ARGV[1])
 const extensionSource = new TextDecoder().decode(extensionSourceBytes)
 const createExtension = Function(
   "global",
+  "Gio",
   "console",
   "Meta",
   "Shell",
@@ -17,6 +20,8 @@ const createExtension = Function(
   "OmpBridgeClient",
   "createEnvelope",
   "isPtyxisApplication",
+  "handoffFirefoxContext",
+  "isFirefoxApplication",
   `${extensionSource
     .replace(/^import .*$/gm, "")
     .replace("export default class", "class")}\nreturn OmpSendContextExtension`
@@ -28,17 +33,31 @@ const extensionConsole = {
   error: (...values) => loggedErrors.push(values.join(" ")),
 }
 let keybindingCallback
-const Meta = { KeyBindingFlags: { NONE: 0 } }
-const Shell = { ActionMode: { ALL: 0 } }
+const browserWindow = JSON.parse(ARGV[2] ?? "null")
+const desktopCalls = []
+let clipboardReads = 0
+const Meta = { KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 } }
+const Shell = {
+  ActionMode: { NORMAL: 1 },
+  WindowTracker: {
+    get_default: () => ({
+      get_window_app: () => ({ get_id: () => browserWindow?.desktopId }),
+    }),
+  },
+}
 const St = {
   ClipboardType: { PRIMARY: "primary" },
   Clipboard: {
     get_default: () => ({
-      get_text: (_type, callback) => callback(null, "selected terminal text"),
+      get_text: (_type, callback) => {
+        clipboardReads += 1
+        callback(null, "selected terminal text")
+      },
     }),
   },
 }
 const Main = {
+  sessionMode: { ...createSignals(), isLocked: false, isGreeter: false },
   wm: {
     addKeybinding: (_name, _settings, _flags, _modes, callback) => {
       keybindingCallback = callback
@@ -55,8 +74,10 @@ class Extension {
 
 const shellGlobal = {
   display: {
+    ...createSignals(),
     focus_window: {
-      get_gtk_application_id: () => "org.gnome.Ptyxis",
+      get_gtk_application_id: () => (browserWindow ? browserWindow.gtkId : "org.gnome.Ptyxis"),
+      get_wm_class: () => browserWindow?.wmClass,
       get_title: () => "Project terminal",
     },
   },
@@ -64,6 +85,7 @@ const shellGlobal = {
 
 const ExtensionClass = createExtension(
   shellGlobal,
+  Gio,
   extensionConsole,
   Meta,
   Shell,
@@ -72,12 +94,30 @@ const ExtensionClass = createExtension(
   Extension,
   OmpBridgeClient,
   createEnvelope,
-  isPtyxisApplication
+  isPtyxisApplication,
+  handoffFirefoxContext,
+  isFirefoxApplication
 )
 const extension = new ExtensionClass()
 
 try {
   extension.enable()
+  if (browserWindow) {
+    await runDesktopShortcut(action)
+  } else {
+    await runPtyxisShortcut(action)
+  }
+} finally {
+  extension.disable()
+}
+
+if (browserWindow) {
+  print(JSON.stringify({ notifications, desktopCalls, clipboardReads }))
+} else {
+  print(JSON.stringify({ notifications, loggedErrors }))
+}
+
+async function runPtyxisShortcut(action) {
   const capture = keybindingCallback()
 
   if (action === "stale-read-failure") {
@@ -93,11 +133,108 @@ try {
   }
 
   await capture
-} finally {
-  extension.disable()
 }
 
-print(JSON.stringify({ notifications, loggedErrors }))
+async function runDesktopShortcut(action) {
+  const services = []
+  const overlappingPresses = []
+  let alreadyPressedAgain = false
+
+  function onCall(method, id, invocation) {
+    desktopCalls.push({ method, id, destination: invocation.get_message().get_destination() })
+    if (method === "Prepare") {
+      if (action === "lose-focus") {
+        changeFocus(null)
+      } else if (action === "return-to-focus") {
+        const sourceWindow = shellGlobal.display.focus_window
+        changeFocus(null)
+        changeFocus(sourceWindow)
+      } else if (action === "lock-and-unlock") {
+        changeLock(true)
+        changeLock(false)
+      } else if (action === "disable") {
+        extension.disable()
+        extension.enable()
+      } else if (action === "replace-connection") {
+        services[0].releaseName()
+        services.push(startFirefoxService(101, onCall))
+      } else if (action === "late-ambiguity") {
+        services.push(startFirefoxService(102, onCall))
+      }
+    }
+
+    if (method === "Commit") {
+      if (action === "overlapping-press" && !alreadyPressedAgain) {
+        alreadyPressedAgain = true
+        overlappingPresses.push(keybindingCallback())
+      } else if (action === "commit-error" || action === "lose-focus-during-commit") {
+        if (action === "lose-focus-during-commit") {
+          changeFocus(null)
+        }
+        invocation.return_dbus_error(
+          "io.github.klondikemarlen.OmpSendContext.Firefox.Error",
+          "Lost reply"
+        )
+        return
+      } else if (action === "commit-timeout") {
+        return
+      }
+    }
+
+    const refused =
+      (method === "Prepare" && action === "prepare-refused") ||
+      (method === "Commit" && action === "commit-refused")
+    invocation.return_value(new GLib.Variant("(b)", [!refused]))
+  }
+
+  if (action !== "unavailable") {
+    services.push(startFirefoxService(101, onCall))
+  }
+  if (action === "ambiguous") {
+    services.push(startFirefoxService(102, onCall))
+  }
+  if (action === "locked") {
+    changeLock(true)
+  }
+  if (action === "no-focus") {
+    changeFocus(null)
+  }
+
+  try {
+    await keybindingCallback()
+    await Promise.all(overlappingPresses)
+  } finally {
+    for (const service of services) {
+      service.close()
+    }
+  }
+}
+
+function changeFocus(window) {
+  shellGlobal.display.focus_window = window
+  shellGlobal.display.emit("notify::focus-window")
+}
+
+function changeLock(isLocked) {
+  Main.sessionMode.isLocked = isLocked
+  Main.sessionMode.emit("updated")
+}
+
+function createSignals() {
+  const callbacks = new Map()
+  return {
+    connect(signal, callback) {
+      callbacks.set(signal, callback)
+      return signal
+    },
+    disconnect(signal) {
+      callbacks.delete(signal)
+    },
+    emit(signal) {
+      callbacks.get(signal)?.()
+    },
+  }
+}
 
 async function waitForTeardownSignal() {
   Gio._promisify(Gio.InputStream.prototype, "read_bytes_async", "read_bytes_finish")
