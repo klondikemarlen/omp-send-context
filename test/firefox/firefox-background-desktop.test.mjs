@@ -75,7 +75,7 @@ function createFirefox({
             if (port.closed) return
 
             port.closed = true
-            void port.onDisconnect.emit()
+            port.onDisconnect.emit()
           },
         }
         ports.push(port)
