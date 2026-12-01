@@ -33,20 +33,20 @@ export default class OmpSendContextExtension extends Extension {
   }
 
   async captureFocusedPtyxisSelection(captureSession) {
-    const window = global.display.focus_window
-    const ptyxisContext = findFocusedPtyxisContext(window)
+    const ptyxisContext = findFocusedPtyxisContext()
     if (!ptyxisContext) return
 
+    const { sourceWindow, application, windowTitle } = ptyxisContext
+
     const selectionText = await getPrimarySelectionText()
-    if (!this.isCurrentCaptureSession(captureSession) || global.display.focus_window !== window) {
-      return
-    }
+    if (!this.isCaptureStillCurrent(captureSession, sourceWindow)) return
+
     if (!selectionText || selectionText.trim().length === 0) {
       Main.notify(EXTENSION_NAME, "No selected text in the focused application.")
       return
     }
 
-    const envelope = createEnvelope({ selectionText, ...ptyxisContext })
+    const envelope = createEnvelope({ selectionText, application, windowTitle })
     let bridgeState
     try {
       bridgeState = await captureSession.bridge.readState()
@@ -55,14 +55,12 @@ export default class OmpSendContextExtension extends Extension {
       return
     }
 
-    if (!this.isCurrentCaptureSession(captureSession) || global.display.focus_window !== window) {
-      return
-    }
+    if (!this.isCaptureStillCurrent(captureSession, sourceWindow)) return
 
     try {
       await captureSession.bridge.send(bridgeState, envelope)
-      if (global.display.focus_window === window) {
-        this.notifyCurrentSession(captureSession, "Context sent to OMP.")
+      if (this.isCaptureStillCurrent(captureSession, sourceWindow)) {
+        Main.notify(EXTENSION_NAME, "Context sent to OMP.")
       }
     } catch (error) {
       this.reportFailure(captureSession, `Unable to send context: ${error.message}`)
@@ -73,10 +71,10 @@ export default class OmpSendContextExtension extends Extension {
     return this.captureSession === captureSession
   }
 
-  notifyCurrentSession(captureSession, message) {
-    if (this.isCurrentCaptureSession(captureSession)) {
-      Main.notify(EXTENSION_NAME, message)
-    }
+  isCaptureStillCurrent(captureSession, sourceWindow) {
+    return (
+      this.isCurrentCaptureSession(captureSession) && global.display.focus_window === sourceWindow
+    )
   }
 
   reportFailure(captureSession, message) {
@@ -87,21 +85,20 @@ export default class OmpSendContextExtension extends Extension {
   }
 }
 
-function findFocusedPtyxisContext(focusWindow) {
-  if (!focusWindow) {
+function findFocusedPtyxisContext() {
+  const sourceWindow = global.display.focus_window
+  if (!sourceWindow) {
     return null
   }
 
   const application =
-    focusWindow.get_gtk_application_id() || focusWindow.get_wm_class() || "unknown application"
+    sourceWindow.get_gtk_application_id() || sourceWindow.get_wm_class() || "unknown application"
   if (!isPtyxisApplication(application)) {
     return null
   }
 
-  return {
-    application,
-    windowTitle: focusWindow.get_title() || "untitled window",
-  }
+  const windowTitle = sourceWindow.get_title() || "untitled window"
+  return { sourceWindow, application, windowTitle }
 }
 
 function getPrimarySelectionText() {
