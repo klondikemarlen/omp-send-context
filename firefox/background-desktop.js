@@ -11,7 +11,7 @@ let desktopSession
 let desktopCapture
 
 const desktopSupported = browser.runtime.getPlatformInfo().then(({ os }) => os === "linux")
-void desktopSupported.then((supported) => {
+desktopSupported.then((supported) => {
   if (supported && isDesktopOptedIn()) connectDesktopHost()
 })
 
@@ -64,14 +64,14 @@ function connectDesktopHost() {
   const session = { port, seenIds: new Set() }
   desktopSession = session
   port.onMessage.addListener((message) => {
-    void handleDesktopRequest(session, message)
+    handleDesktopRequest(session, message)
   })
   port.onDisconnect.addListener(() => {
     if (desktopSession !== session) return
 
     desktopSession = undefined
     discardDesktopCapture()
-    void browser.runtime.sendMessage({ type: "desktop-handoff-changed" }).catch(() => {})
+    browser.runtime.sendMessage({ type: "desktop-handoff-changed" }).catch(() => {})
   })
 }
 
@@ -111,7 +111,7 @@ function replyToDesktopHost(session, reply) {
     return true
   } catch {
     disconnectDesktopHost()
-    void browser.runtime.sendMessage({ type: "desktop-handoff-changed" }).catch(() => {})
+    browser.runtime.sendMessage({ type: "desktop-handoff-changed" }).catch(() => {})
     return false
   }
 }
@@ -226,7 +226,7 @@ async function commitDesktopCapture(session, id) {
       return false
     }
 
-    void deliver(envelope, tabId).catch((error) => notify(tabId, errorMessage(error)))
+    deliver(envelope, tabId).catch((error) => notify(tabId, errorMessage(error)))
     return true
   } catch {
     return false

@@ -100,12 +100,12 @@ desktopReconnect.addEventListener("click", () =>
 )
 browser.runtime.onMessage.addListener((message) => {
   if (message?.type === "desktop-handoff-changed") {
-    void refreshDesktopHandoff()
+    refreshDesktopHandoff()
   }
 })
 
-void showFirefoxShortcut()
-void refreshDesktopHandoff()
+showFirefoxShortcut()
+refreshDesktopHandoff()
 
 version.textContent = `v${browser.runtime.getManifest().version}`
 send({ type: "get-debug-state" })
