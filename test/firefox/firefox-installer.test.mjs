@@ -1,104 +1,112 @@
 import test from "node:test"
 import assert from "node:assert/strict"
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises"
+import { chmod, copyFile, mkdir, mkdtemp, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { dirname, join } from "node:path"
+import { fileURLToPath } from "node:url"
 import { execFile } from "node:child_process"
 import { promisify } from "node:util"
-import {
-  createHostLauncher,
-  createHostManifest,
-  installFirefoxHost,
-  isNativeMessagingProxyInstalled,
-} from "../../firefox/scripts/install-firefox-host.mjs"
+import { installFirefoxHost } from "../../firefox/scripts/install-firefox-host.mjs"
 
 const execFileAsync = promisify(execFile)
 
-test("Firefox host installer creates the registered native-messaging manifest", () => {
-  const manifest = createHostManifest("/checkout/firefox/native-host/omp-send-context-host.mjs")
-
-  assert.deepEqual(manifest, {
-    name: "omp_send_context",
-    description: "OMP Send Context Firefox native messaging host",
-    path: "/checkout/firefox/native-host/omp-send-context-host.mjs",
-    type: "stdio",
-    allowed_extensions: ["omp-send-context@klondikemarlen.github.io"],
-  })
-})
-
-test("Firefox host installer writes a launcher-backed manifest and executable files", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "omp-send-context-"))
-  const hostPath = join(directory, "omp-send-context-host.mjs")
-  const launcherPath = join(directory, "omp_send_context-host")
-  const manifestPath = join(directory, "native-messaging-hosts", "omp_send_context.json")
-  const nodePath = "/opt/node/bin/node"
+test("when registered from a checkout, the legacy send host still answers native messages", async () => {
+  // Arrange
+  const directory = await mkdtemp(join(tmpdir(), "omp's-firefox-home-"))
+  const installer = fileURLToPath(
+    import.meta.resolve("#root/firefox/scripts/install-firefox-host.mjs")
+  )
+  const manifestDirectory = join(directory, ".mozilla", "native-messaging-hosts")
 
   try {
-    await writeFile(hostPath, "#!/usr/bin/env node\n")
-    await installFirefoxHost({ hostPath, launcherPath, manifestPath, nodePath })
-
-    assert.deepEqual(
-      JSON.parse(await readFile(manifestPath, "utf8")),
-      createHostManifest(launcherPath)
-    )
-    assert.equal(await readFile(launcherPath, "utf8"), createHostLauncher(nodePath, hostPath))
-    assert.equal((await stat(hostPath)).mode & 0o111, 0o111)
-    assert.equal((await stat(launcherPath)).mode & 0o111, 0o111)
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-})
-
-test("Firefox host installer checks for the proxy D-Bus service registration", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "omp-send-context-"))
-  const servicePath = join(directory, "org.freedesktop.NativeMessagingProxy.service")
-
-  try {
-    assert.equal(isNativeMessagingProxyInstalled([servicePath]), false)
-    await assert.rejects(
-      installFirefoxHost({
-        sandboxed: true,
-        servicePaths: [servicePath],
-        hostPath: servicePath,
-        manifestPath: join(directory, "manifest.json"),
-      }),
-      /requires xdg-native-messaging-proxy/
-    )
-    await writeFile(
-      servicePath,
-      "[D-BUS Service]\nName=org.freedesktop.NativeMessagingProxy\nExec=/usr/libexec/xdg-native-messaging-proxy\n"
-    )
-    assert.equal(isNativeMessagingProxyInstalled([servicePath]), true)
-  } finally {
-    await rm(directory, { recursive: true, force: true })
-  }
-})
-
-test("packaged Firefox host registration keeps package paths and stable allowlist", async () => {
-  const directory = await mkdtemp(join(tmpdir(), "omp-send-context-package-home-"))
-  const packageDirectory = join(process.cwd(), "firefox", "native-host")
-  const registrationCommand = join(packageDirectory, "omp-send-context-install-firefox-host")
-
-  try {
-    const { stdout } = await execFileAsync(registrationCommand, [], {
+    await execFileAsync(process.execPath, [installer], {
+      cwd: directory,
       env: { ...process.env, HOME: directory },
     })
-    const manifestPath = join(
-      directory,
-      ".mozilla",
-      "native-messaging-hosts",
-      "omp_send_context.json"
+    const sendManifest = JSON.parse(
+      await readFile(join(manifestDirectory, "omp_send_context.json"), "utf8")
+    )
+    const desktopManifest = JSON.parse(
+      await readFile(join(manifestDirectory, "omp_send_context_desktop.json"), "utf8")
     )
 
-    assert.match(stdout, new RegExp(`Installed Firefox native host manifest: ${manifestPath}`))
-    assert.deepEqual(
-      JSON.parse(await readFile(manifestPath, "utf8")),
-      JSON.parse(await readFile(join(packageDirectory, "omp_send_context.json"), "utf8"))
-    )
-    assert.equal(
-      JSON.parse(await readFile(manifestPath, "utf8")).path,
-      "/usr/bin/omp-send-context-native-host"
-    )
+    // Act
+    const sendHost = execFileAsync(sendManifest.path)
+    sendHost.child.stdin.end(Buffer.from([2, 0, 0, 0, 123, 125])) // A framed empty JSON object.
+    const { stdout } = await sendHost
+
+    // Assert
+    assert.equal(sendManifest.name, "omp_send_context")
+    assert.equal(desktopManifest.name, "omp_send_context_desktop")
+    assert.notEqual(desktopManifest.path, sendManifest.path)
+    assert.deepEqual(desktopManifest.allowed_extensions, [
+      "omp-send-context@klondikemarlen.github.io",
+    ])
+    assert.deepEqual(sendManifest.allowed_extensions, desktopManifest.allowed_extensions)
+    assert.equal(JSON.parse(stdout.slice(4)).ok, false)
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("when the sandbox proxy is missing, the source installer refuses sandboxed registration", async () => {
+  // Arrange
+  const directory = await mkdtemp(join(tmpdir(), "omp-send-context-"))
+  const servicePath = join(directory, "org.freedesktop.NativeMessagingProxy.service")
+  const manifestPath = join(directory, "manifest.json")
+
+  try {
+    // Act
+    const registration = installFirefoxHost({
+      sandboxed: true,
+      servicePaths: [servicePath],
+      manifestPath,
+    })
+
+    // Assert
+    await assert.rejects(registration, /requires xdg-native-messaging-proxy/)
+    await assert.rejects(readFile(manifestPath), { code: "ENOENT" })
+  } finally {
+    await rm(directory, { recursive: true, force: true })
+  }
+})
+
+test("when the packaged helper registers hosts per user, Firefox gets both system manifests", async () => {
+  // Arrange
+  const helper = fileURLToPath(
+    import.meta.resolve("#root/firefox/native-host/omp-send-context-install-firefox-host")
+  )
+  const directory = await mkdtemp(join(tmpdir(), "omp-send-context-package-home-"))
+  const packagePrefix = join(directory, "usr")
+  const registrationCommand = join(packagePrefix, "bin", "omp-send-context-install-firefox-host")
+  const systemManifests = join(packagePrefix, "lib", "mozilla", "native-messaging-hosts")
+  const userManifests = join(directory, ".mozilla", "native-messaging-hosts")
+  const registeredHosts = {
+    omp_send_context: "/usr/bin/omp-send-context-native-host",
+    omp_send_context_desktop: "/usr/bin/omp-send-context-desktop-host",
+  }
+
+  try {
+    await mkdir(systemManifests, { recursive: true })
+    await mkdir(join(packagePrefix, "bin"), { recursive: true })
+    await copyFile(helper, registrationCommand)
+    await chmod(registrationCommand, 0o755)
+
+    for (const name of Object.keys(registeredHosts)) {
+      await copyFile(join(dirname(helper), `${name}.json`), join(systemManifests, `${name}.json`))
+    }
+
+    // Act
+    await execFileAsync(registrationCommand, [], { env: { ...process.env, HOME: directory } })
+
+    // Assert
+    for (const [name, path] of Object.entries(registeredHosts)) {
+      const manifest = JSON.parse(await readFile(join(userManifests, `${name}.json`), "utf8"))
+      assert.equal(manifest.name, name)
+      assert.equal(manifest.path, path)
+      assert.equal(manifest.type, "stdio")
+      assert.deepEqual(manifest.allowed_extensions, ["omp-send-context@klondikemarlen.github.io"])
+    }
   } finally {
     await rm(directory, { recursive: true, force: true })
   }

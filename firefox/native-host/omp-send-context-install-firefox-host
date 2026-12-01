@@ -15,17 +15,11 @@ if [ "$#" -ne 0 ]; then
 fi
 
 manifest_directory="${HOME:?}/.mozilla/native-messaging-hosts"
-manifest_path="$manifest_directory/omp_send_context.json"
+installed_manifest_directory="$(dirname "$0")/../lib/mozilla/native-messaging-hosts"
 
 install -d -m 0755 "$manifest_directory"
-cat >"$manifest_path" <<'EOF'
-{
-  "name": "omp_send_context",
-  "description": "OMP Send Context Firefox native messaging host",
-  "path": "/usr/bin/omp-send-context-native-host",
-  "type": "stdio",
-  "allowed_extensions": ["omp-send-context@klondikemarlen.github.io"]
-}
-EOF
-chmod 0644 "$manifest_path"
-printf 'Installed Firefox native host manifest: %s\n' "$manifest_path"
+for name in omp_send_context omp_send_context_desktop; do
+  manifest_path="$manifest_directory/$name.json"
+  install -m 0644 "$installed_manifest_directory/$name.json" "$manifest_path"
+  printf 'Installed Firefox native host manifest: %s\n' "$manifest_path"
+done

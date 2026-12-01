@@ -1,3 +1,10 @@
+omp-send-context-firefox-host (1.7.6) resolute; urgency=medium
+
+  * Add an opt-in Firefox connector for the GNOME Shell desktop shortcut.
+  * Keep the existing Firefox native send host and register both manifests.
+
+ -- Marlen Brunner <klondikemarlen@gmail.com>  Tue, 01 Dec 2026 14:10:53 -0700
+
 omp-send-context-firefox-host (1.7.5) resolute; urgency=medium
 
   * Prepare the first OBS build of the Firefox native host with a Debian
