@@ -286,43 +286,60 @@ test("Firefox extracts human-readable metadata from the current GitHub diff DOM"
   )
 })
 
-test("Firefox reads the PR head SHA from GitHub commit metadata", () => {
-  const row = {
-    classList: { contains: () => false },
-    getAttribute: (name) =>
-      ({
-        "data-diff-side": "right",
-        "data-line-number": "8",
-        "data-line-anchor":
-          "diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R8",
-      })[name],
-    closest: (selector) =>
-      selector === "table"
-        ? {
-            getAttribute: (name) =>
-              name === "aria-label"
-                ? "Diff for: web/src/components/dashboards/DashboardTitleRow.vue"
-                : undefined,
-          }
-        : undefined,
-    querySelector: () => undefined,
-  }
-  const headCommit = "4d47355f3e1b797084b568725b809a6231e2fd2a"
-  const document = {
-    location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha")
-        ? []
-        : selector.includes("data-commit")
-          ? [{ getAttribute: (name) => (name === "data-commit" ? headCommit : undefined) }]
-          : [row],
-  }
-  const location = extractGithubDiffLocation(document, {
-    rangeCount: 1,
-    getRangeAt: () => ({ intersectsNode: () => true }),
+const pullPath = "/owner/project/pull/42"
+const olderCommit = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+const headCommit = "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+const comparisonMenu = `${pullPath}/show_toc?sha1=${olderCommit}&sha2=${headCommit}`
+
+for (const [scenario, view, menu, expected] of [
+  ["a full PR diff lists older commits first", "files", comparisonMenu, headCommit],
+  ["an individual commit is open", `commits/${olderCommit}`, comparisonMenu, undefined],
+  ["the diff URL selects a comparison", `files?sha2=${olderCommit}`, comparisonMenu, undefined],
+  ["only the commit picker is present", "files", undefined, undefined],
+  [
+    "the comparison belongs to another PR",
+    "files",
+    comparisonMenu.replace("/42/", "/41/"),
+    undefined,
+  ],
+  ["the comparison end is not a full SHA", "files", `${pullPath}/show_toc?sha2=bad`, undefined],
+]) {
+  test(`when ${scenario}, the handoff ${expected ? "includes the PR head" : "omits the head but keeps the selection"}`, () => {
+    // Arrange
+    const anchor = "diff-exampleR8"
+    const pageUrl = `https://github.com${pullPath}/${view}`
+    const row = {
+      getAttribute: (name) =>
+        ({ "data-line-number": "8", "data-line-anchor": anchor, "data-diff-side": "right" })[name],
+      closest: (selector) =>
+        selector === "table" ? { getAttribute: () => "Diff for: example.js" } : null,
+    }
+    const commits = [olderCommit, headCommit].map((sha) => ({ getAttribute: () => sha }))
+    const document = {
+      location: { href: pageUrl },
+      querySelector: (selector) =>
+        selector.includes("show_toc") && menu ? { getAttribute: () => menu } : null,
+      querySelectorAll(selector) {
+        if (selector.includes("data-head-sha")) return []
+        if (selector.includes("data-commit")) return commits
+        return [row]
+      },
+    }
+    const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+    // Act
+    const diffLocation = extractGithubDiffLocation(document, selection)
+    const { prompt } = createEnvelope({ selectionText: "selected code", pageUrl, diffLocation })
+
+    // Assert
+    assert.deepEqual(
+      prompt.match(/^- Head commit: .+$/gm) ?? [],
+      expected ? [`- Head commit: ${expected}`] : []
+    )
+    assert.ok(prompt.includes(`${pageUrl}#${anchor}`))
+    assert.ok(prompt.includes("```\nselected code\n```"))
   })
-  assert.equal(location.headCommit, headCommit)
-})
+}
 
 test("Firefox keeps an original-only selection on the original side", () => {
   const rows = [8, 9, 10, 11, 12, 13, 14, 15, 16]
