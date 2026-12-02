@@ -9,9 +9,9 @@ Rules-Requires-Root: no
 
 Package: omp-send-context-firefox-host
 Architecture: any
-Depends: ${shlibs:Depends}, ${misc:Depends}
-Description: Firefox native messaging host for OMP Send Context
- Installs the Linux native messaging host used by the OMP Send Context
- Firefox add-on. System Firefox uses the packaged manifest; Snap and
- Flatpak Firefox users can register a per-user manifest with the included
- omp-send-context-install-firefox-host command.
+Depends: ${shlibs:Depends}, ${misc:Depends}, python3, python3-gi, gir1.2-glib-2.0
+Description: Firefox native messaging hosts for OMP Send Context
+ Installs the Linux native messaging hosts for sending context and receiving
+ GNOME Shell desktop shortcut requests. System Firefox uses the packaged
+ manifests; Snap and Flatpak Firefox users can register them per user with
+ the included omp-send-context-install-firefox-host command.

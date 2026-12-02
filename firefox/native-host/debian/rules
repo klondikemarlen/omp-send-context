@@ -8,8 +8,10 @@ override_dh_auto_build:
 
 override_dh_auto_install:
 	install -D -m 0755 debian/build/omp-send-context-native-host debian/omp-send-context-firefox-host/usr/bin/omp-send-context-native-host
+	install -D -m 0755 omp-send-context-desktop-host.py debian/omp-send-context-firefox-host/usr/bin/omp-send-context-desktop-host
 	install -D -m 0755 omp-send-context-install-firefox-host debian/omp-send-context-firefox-host/usr/bin/omp-send-context-install-firefox-host
 	install -D -m 0644 omp_send_context.json debian/omp-send-context-firefox-host/usr/lib/mozilla/native-messaging-hosts/omp_send_context.json
+	install -D -m 0644 omp_send_context_desktop.json debian/omp-send-context-firefox-host/usr/lib/mozilla/native-messaging-hosts/omp_send_context_desktop.json
 
 override_dh_auto_clean:
 	dh_auto_clean

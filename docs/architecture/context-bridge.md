@@ -32,6 +32,8 @@ A single-language rewrite would not remove these host APIs or distribution bound
 
 For Firefox, the native-messaging host performs bridge discovery and authentication on behalf of the add-on; bearer tokens never enter the browser extension.
 
+The optional Linux desktop shortcut has a separate control path. An opted-in Firefox profile connects to a second native host on its session bus. Only the current `org.gnome.Shell` owner may ask that receiver to prepare or commit a handoff. GNOME requires exactly one receiver and keeps the original window focused between those steps; Firefox owns the active tab, captured document and final delivery decision. The control messages carry request IDs and outcomes, not page content or bridge credentials. A missing commit acknowledgement is not permission to resend.
+
 The bridge is local to the machine, not a public API. It binds to `127.0.0.1`, chooses an available port, and authenticates context requests with a random token. The running OMP process writes private state used by clients for discovery. Never treat the endpoint or a successful health response alone as authorization to send context.
 
 ## Envelope and source boundaries

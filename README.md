@@ -42,7 +42,7 @@ The add-on can copy context to your clipboard without additional setup. For dire
 
 1. Start OMP and leave its prompt open.
 2. Select code in your editor or text on a web page.
-3. Press **Ctrl+Alt+K** on Linux/Windows or **Cmd+Alt+K** on macOS. In Firefox, you can also right-click and choose **Send selection and link to OMP**.
+3. Press **Ctrl+Alt+J** on Linux/Windows or **Cmd+Alt+J** on macOS. In Firefox, you can also right-click and choose **Send selection and link to OMP**.
 4. Review the context in OMP before submitting your prompt. If the client used clipboard fallback, paste it into OMP first.
 
 Editor selections include a file reference and the selected text by default, plus the workspace root when available. Browser selections include the page link and title; GitHub pull-request selections retain richer source metadata.

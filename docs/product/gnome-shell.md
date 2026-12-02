@@ -1,8 +1,8 @@
 # GNOME Shell: Ptyxis context
 
-The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10625/omp-send-context/) sends PRIMARY selections while a Ptyxis window is focused. The approved version 8 targets **GNOME Shell 50**; its [GNOME review record](https://extensions.gnome.org/review/76899) records approval on October 21, 2026. GNOME's extension version is independent of the OMP plugin version.
+The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10625/omp-send-context/) sends PRIMARY selections while a Ptyxis window is focused. [Version 10](https://extensions.gnome.org/review/79349) is available for **GNOME Shell 50**. GNOME's extension version is independent of the OMP plugin version.
 
-This is a Ptyxis-only companion, not a general desktop capture tool. Keep the Firefox and VS Code/Devin clients for their richer browser and editor context.
+The published v8 and v10 companions capture only from Ptyxis. Use the Firefox add-on for browser selections and the editor integration for VS Code and Devin.
 
 ## Install
 
@@ -13,7 +13,7 @@ This is a Ptyxis-only companion, not a general desktop capture tool. Keep the Fi
    ```
 
 2. Start a fresh OMP process. See the [editor guide](/docs/product/editor.md#install-or-update) for OMP requirements and updates.
-3. Install the companion from its [GNOME Extensions listing](https://extensions.gnome.org/extension/10625/omp-send-context/) on GNOME Shell 50. For a manual download, select Shell 50 and extension version 8, then install that downloaded ZIP:
+3. Install the companion from its [GNOME Extensions listing](https://extensions.gnome.org/extension/10625/omp-send-context/) on GNOME Shell 50. For a manual download, select Shell 50 and extension version 10, then install that downloaded ZIP:
 
    ```bash
    gnome-extensions install /path/to/downloaded.shell-extension.zip
@@ -31,7 +31,9 @@ Use the published ZIP, not `npm run install:gnome`, for a released installation.
 
 ## Configure your shortcut
 
-There is **no default shortcut**. Choose an unused accelerator; the following example uses **Ctrl+Alt+Shift+K**:
+There is no shortcut assigned by default. GNOME's **Settings → Keyboard → Custom Shortcuts** launches commands; do not add a second binding there.
+
+**Released versions 8 and 10** do not include the preferences window. To configure those versions from a terminal:
 
 ```bash
 UUID='omp-send-context-gnome@klondikemarlen.github.io'
@@ -39,13 +41,13 @@ SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings set org.gnome.shell.extensions.omp-send-context \
-  desktop-shortcut "['<Control><Alt><Shift>k']"
+  desktop-shortcut "['<Control><Alt><Shift>j']"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings get org.gnome.shell.extensions.omp-send-context desktop-shortcut
 ```
 
-GNOME grabs this shortcut globally. It does not pass through to Firefox or your editor when those applications are focused, even though the companion refuses capture there. Keep it distinct from their embedded integration shortcuts.
+GNOME reserves the shortcut globally, even in applications the companion ignores. Versions 8 and 10 handle only Ptyxis: if you also want the independent Firefox or editor command on **Ctrl+Alt+J**, choose a different desktop shortcut. The Firefox context menu remains available.
 
 ## Send context
 

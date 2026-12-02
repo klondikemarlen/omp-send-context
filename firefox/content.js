@@ -1,12 +1,37 @@
-browser.runtime.onMessage.addListener((message) => {
-  if (message?.type === "capture-context") {
-    reportDebug("capture:start")
-    return Promise.resolve(captureContext())
+;(() => {
+  let desktopCaptureId
+
+  function invalidateDesktopCapture() {
+    desktopCaptureId = undefined
   }
-  if (message?.type === "notify") {
-    showNotification(message.message)
-  }
-})
+
+  browser.runtime.onMessage.addListener((message) => {
+    if (message?.type === "capture-context") {
+      reportDebug("capture:start")
+      return Promise.resolve(captureContext())
+    }
+    if (message?.type === "notify") {
+      showNotification(message.message)
+    }
+    if (message?.type === "capture-desktop-context") {
+      if (!document.hasFocus()) {
+        return Promise.resolve(null)
+      }
+
+      // This receipt belongs to this document and is invalid after even a brief departure.
+      desktopCaptureId = message.id
+      window.addEventListener("blur", invalidateDesktopCapture, { once: true })
+      window.addEventListener("pagehide", invalidateDesktopCapture, { once: true })
+      return Promise.resolve(captureContext())
+    }
+    if (message?.type === "confirm-desktop-document") {
+      const isCurrent =
+        desktopCaptureId !== undefined && desktopCaptureId === message.id && document.hasFocus()
+      invalidateDesktopCapture()
+      return Promise.resolve(isCurrent)
+    }
+  })
+})()
 
 function captureContext() {
   const selection = window.getSelection()

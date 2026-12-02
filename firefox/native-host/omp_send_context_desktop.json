@@ -1,0 +1,7 @@
+{
+  "name": "omp_send_context_desktop",
+  "description": "OMP Send Context Firefox desktop shortcut connector",
+  "path": "/usr/bin/omp-send-context-desktop-host",
+  "type": "stdio",
+  "allowed_extensions": ["omp-send-context@klondikemarlen.github.io"]
+}

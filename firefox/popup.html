@@ -74,6 +74,10 @@
         gap: 10px;
       }
 
+      section[hidden] {
+        display: none;
+      }
+
       section {
         padding: 14px;
         border: 1px solid var(--border);
@@ -171,9 +175,42 @@
       <section aria-labelledby="send-heading">
         <h2 id="send-heading">Send a selection</h2>
         <p class="shortcut">
-          Select text on a page, then press <kbd>Ctrl+Alt+K</kbd> (<kbd>⌘+Alt+K</kbd> on Mac).
+          <span id="shortcut-instruction">Checking Firefox shortcut…</span>
+          <kbd
+            id="shortcut-key"
+            hidden
+          ></kbd>
         </p>
         <p class="note">If OMP is unavailable, paste the context from your clipboard instead.</p>
+      </section>
+      <section
+        id="desktop-handoff"
+        aria-labelledby="desktop-heading"
+        hidden
+      >
+        <h2 id="desktop-heading">GNOME desktop shortcut</h2>
+        <p class="note">Use the GNOME companion to send a selection from focused Firefox.</p>
+        <label>
+          <input
+            id="desktop-enabled"
+            type="checkbox"
+          />
+          Allow the GNOME shortcut in Firefox
+        </label>
+        <p
+          id="desktop-status"
+          class="note"
+          role="status"
+        ></p>
+        <div>
+          <button
+            id="desktop-reconnect"
+            type="button"
+            hidden
+          >
+            Reconnect
+          </button>
+        </div>
       </section>
       <section aria-labelledby="debug-heading">
         <div class="card-heading">

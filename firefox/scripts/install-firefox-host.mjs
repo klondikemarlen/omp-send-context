@@ -6,8 +6,12 @@ import { homedir } from "node:os"
 import { spawnSync } from "node:child_process"
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../..")
-const HOST_PATH = resolve(REPO_ROOT, "firefox/native-host/omp-send-context-host.mjs")
+const HOST_DIRECTORY = resolve(REPO_ROOT, "firefox/native-host")
+const HOST_PATH = resolve(HOST_DIRECTORY, "omp-send-context-host.mjs")
+const DESKTOP_HOST_PATH = resolve(HOST_DIRECTORY, "omp-send-context-desktop-host.py")
 const HOST_NAME = "omp_send_context"
+const DESKTOP_HOST_NAME = "omp_send_context_desktop"
+const SYSTEM_PYTHON = "/usr/bin/python3"
 const EXTENSION_ID = "omp-send-context@klondikemarlen.github.io"
 const MANIFEST_PATH = resolve(homedir(), ".mozilla/native-messaging-hosts", `${HOST_NAME}.json`)
 const LAUNCHER_PATH = resolve(homedir(), ".local/share/omp-send-context", `${HOST_NAME}-host`)
@@ -67,6 +71,15 @@ function requireSandboxProxy(required, servicePaths) {
   }
 }
 
+async function installRegistration({ hostPath, launcherPath, launcher, manifestPath, manifest }) {
+  await chmod(hostPath, 0o755)
+  await mkdir(dirname(launcherPath), { recursive: true })
+  await writeFile(launcherPath, launcher, "utf8")
+  await chmod(launcherPath, 0o755)
+  await mkdir(dirname(manifestPath), { recursive: true })
+  await writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`, "utf8")
+}
+
 export async function installFirefoxHost({
   sandboxed = false,
   servicePaths,
@@ -74,27 +87,50 @@ export async function installFirefoxHost({
   manifestPath = MANIFEST_PATH,
   launcherPath = LAUNCHER_PATH,
   nodePath = process.execPath,
+  desktopHostPath = DESKTOP_HOST_PATH,
 } = {}) {
   requireSandboxProxy(sandboxed, servicePaths)
-  await chmod(hostPath, 0o755)
-  await mkdir(dirname(launcherPath), { recursive: true })
-  await writeFile(launcherPath, createHostLauncher(nodePath, hostPath), "utf8")
-  await chmod(launcherPath, 0o755)
-  await mkdir(dirname(manifestPath), { recursive: true })
-  await writeFile(
-    manifestPath,
-    `${JSON.stringify(createHostManifest(launcherPath), null, 2)}\n`,
-    "utf8"
+
+  const desktopManifestPath = resolve(dirname(manifestPath), `${DESKTOP_HOST_NAME}.json`)
+  const desktopLauncherPath = resolve(dirname(launcherPath), `${DESKTOP_HOST_NAME}-host`)
+  const desktopManifest = JSON.parse(
+    readFileSync(resolve(HOST_DIRECTORY, `${DESKTOP_HOST_NAME}.json`), "utf8")
   )
+
+  await installRegistration({
+    hostPath,
+    launcherPath,
+    launcher: createHostLauncher(nodePath, hostPath),
+    manifestPath,
+    manifest: createHostManifest(launcherPath),
+  })
+  await installRegistration({
+    hostPath: desktopHostPath,
+    launcherPath: desktopLauncherPath,
+    launcher: `#!/bin/sh\nexec ${shellQuote(desktopHostPath)} "$@"\n`,
+    manifestPath: desktopManifestPath,
+    manifest: { ...desktopManifest, path: desktopLauncherPath },
+  })
+
   return manifestPath
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const sandboxed = process.argv.includes("--sandboxed")
   try {
+    const manifestPath = await installFirefoxHost({ sandboxed })
+    console.log(`Installed Firefox native host manifest: ${manifestPath}`)
     console.log(
-      `Installed Firefox native host manifest: ${await installFirefoxHost({ sandboxed })}`
+      `Installed Firefox native host manifest: ${resolve(dirname(manifestPath), `${DESKTOP_HOST_NAME}.json`)}`
     )
+
+    if (!commandSucceeds(SYSTEM_PYTHON, ["-I", "-c", "from gi.repository import Gio, GLib"])) {
+      console.warn(
+        "Firefox desktop shortcut requires system Python with Gio/GLib bindings. " +
+          "On Ubuntu, run: sudo apt install python3 python3-gi gir1.2-glib-2.0"
+      )
+    }
+
     if (sandboxed) {
       console.log("xdg-native-messaging-proxy D-Bus service is installed for sandboxed Firefox.")
     } else if (isSandboxedFirefoxInstalled() && !isNativeMessagingProxyInstalled()) {
