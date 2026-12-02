@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url"
 import { createBridgeRuntime } from "./bridge-runtime.js"
 import { classifyTerminalActivity } from "./terminal-activity.js"
 import { createTerminalFocusObserver } from "./terminal-focus.js"
+import { registerTerminalFocus } from "./terminal-focus-registration.js"
 import { createRoutingDiagnostics } from "./routing-diagnostics.js"
 
 const PLUGIN_NAME = "omp-send-context"
@@ -23,6 +24,9 @@ export default function ompSendContextExtension(pi) {
   let focusUnsubscribe
   let observeRawFocus
   let focusReportSource
+  let focusRegistration
+  let focusRetirement
+  let focusSessionId
   let focusSettingsWatcher
   let focusSettingsRefreshTimer
   let startupClaimedAt = 0
@@ -115,6 +119,7 @@ export default function ompSendContextExtension(pi) {
     disableFocusClaiming()
     activeContext = undefined
     await closeServer()
+    await focusRetirement
     await routingDiagnostics?.close()
     routingDiagnostics = undefined
   })
@@ -137,6 +142,11 @@ export default function ompSendContextExtension(pi) {
         delete globalThis[RELOAD_ACTIVITY_KEY]
       }
     }
+    const sessionId = ctx.sessionManager?.getSessionId?.()
+    if (event === "session_switch" || sessionId !== focusSessionId) {
+      retireFocusRegistration()
+    }
+    focusSessionId = sessionId
     activeContext = ctx
     if (!ctx.hasUI) {
       await ensureServer()
@@ -158,7 +168,7 @@ export default function ompSendContextExtension(pi) {
       }),
     })
     startPluginSettingsWatcher(pi)
-    disableFocusClaiming()
+    resetFocusInput()
     await refreshPluginSettings(pi)
     routingDiagnostics.record(event)
     await refreshFocusClaiming(pi)
@@ -275,6 +285,7 @@ export default function ompSendContextExtension(pi) {
     }
 
     focusUnsubscribe = ctx.ui.onTerminalInput(handleFocusInput)
+    focusRegistration ??= registerTerminalFocus(focusRetirement)
     routingDiagnostics?.record("input_guard")
     if (focusReportSource !== "host") {
       observeRawFocus ??= createTerminalFocusObserver(handleRawFocus)
@@ -298,17 +309,34 @@ export default function ompSendContextExtension(pi) {
       return
     }
 
+    let focusNs
+    if (focused) {
+      focusNs = focusRegistration?.readMonotonicNs()
+    }
+
     // Prefer the host if it forwards this report during dispatch. OMP 19.2
     // forwards only keys and pastes. Choose once, without sniffing its version.
     const observer = observeRawFocus
     queueMicrotask(() => {
       if (observeRawFocus !== observer) return
       focusReportSource = "stdin"
-      recordFocus(focused, observedAt)
+      recordFocus(focused, observedAt, focusNs)
     })
   }
 
   function disableFocusClaiming() {
+    resetFocusInput()
+    retireFocusRegistration()
+  }
+
+  function retireFocusRegistration() {
+    if (focusRegistration === undefined) return
+
+    focusRetirement = focusRegistration.retire()
+    focusRegistration = undefined
+  }
+
+  function resetFocusInput() {
     focusSettingsGeneration += 1
     process.stdin.removeListener("data", handleStdin)
     observeRawFocus = undefined
@@ -338,9 +366,12 @@ export default function ompSendContextExtension(pi) {
     return activity.data.length > 0 ? { data: activity.data } : { consume: true }
   }
 
-  function recordFocus(focused, observedAt) {
+  function recordFocus(focused, observedAt, focusNs) {
     routingDiagnostics?.observeInput(focused ? "focus-in" : "focus-out")
-    if (focused) selectOnActivity(observedAt)
+    if (!focused) return
+
+    focusRegistration?.recordFocus(focusNs)
+    selectOnActivity(observedAt)
   }
 
   function selectOnActivity(observedAt) {

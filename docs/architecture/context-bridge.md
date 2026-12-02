@@ -90,6 +90,23 @@ The runtime ordering is evidenced in OMP 18.11.1's [session preparation](https:/
 
 On OMP 18.11.1, [`/reload-plugins`](https://github.com/can1357/oh-my-pi/blob/v18.11.1/packages/coding-agent/src/slash-commands/builtin-marketplace.ts) refreshes plugin resources and MCP state but does not replace loaded extension modules. Its success notification is not evidence of new runtime code, even in the console where it was invoked. For runtime-release QA, start a fresh OMP process and reload/restart the client before concluding that the installed artifact is exercised. See the [release workflow](../workflows/release.md).
 
+### Local terminal focus discovery
+
+Send Context 2.10.0 publishes focus-only metadata for interactive Linux registrations with autofocus enabled. Local consumers such as OMP Tab Tether can use it independently of context delivery and diagnostics. The record is not a bridge claim: keyboard activity, paste, `/ide`, focus-out, and idle time do not advance it. The existing input path chooses either the OMP host or the raw stdin observer, so the same focus report is not counted twice.
+
+Each participating registration owns one `$XDG_RUNTIME_DIR/omp-terminal-focus-v1/<instance>.json` file. The runtime directory must be absolute, owned by the effective user, and mode `0700`; missing, symlinked, or unsafe directories are not used. The focus directory is also `0700`, and records are atomically replaced with mode `0600`. No fallback path is used. The filename's instance ID is 32 random lowercase hexadecimal characters, independent of bridge or session IDs.
+
+The JSON contains exactly four fields:
+
+- `pid`: the positive integer OMP process ID.
+- `startTicks`: the decimal string from field 22 of `/proc/self/stat`.
+- `focusNs`: a decimal Linux `CLOCK_MONOTONIC` nanosecond timestamp, initially `"0"`. Node supplies it through `process.hrtime.bigint()`; Bun uses the system clock directly because its `hrtime` starts at process launch.
+- `sequence`: the number of focus-in reports observed for this registration, initially `0`. Rapid updates may be combined into the latest record without losing the count.
+
+A successful conversation switch retires the old instance and starts a fresh instance at zero. Autofocus opt-out and orderly shutdown retire the record; re-enabling registers a fresh instance. A cancelled switch or a manual `/ide` rearm does not change the instance. An abrupt termination can leave a stale file: consumers must match both the live PID and its start ticks, and must not treat a zero sequence as new focus. The file has no working directory, prompt, input contents, session history, credentials, or diagnostics.
+
+A terminal can send an initial focus-state report when focus reporting is enabled, as VTE does. The wire format records the report, not whether a compositor focus transition caused it. A client pairing a tab to a console must corroborate the report with an independent focus transition; the report alone is not authorization to pair.
+
 ### Passive diagnostics
 
 The global plugin `diagnostics` setting is independent of autofocus. Every interactive console watches it, including consoles with autofocus disabled or forced on by a flag. A diagnostics-only setting change must not rebind input listeners, emit terminal mode controls, start a missing bridge, or claim selection. Headless contexts do not start diagnostic watchers.

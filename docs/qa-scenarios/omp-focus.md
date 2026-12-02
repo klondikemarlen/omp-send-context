@@ -78,6 +78,16 @@ Injected reports establish dispatch and routing, not compositor forwarding. Reco
 2. Re-enable autofocus, run `/reload-plugins`, then focus B before refocusing A. A must not steal B's newer activity merely by refreshing resources, and must accept context when actually refocused. On OMP 18.11.1 this command does not replace loaded extension modules; use the behavioral regression suite to exercise shutdown/module-replacement cleanup, and a fresh OMP process to validate new runtime code.
 3. Repeat reload and session transitions. Closing A must not leave an input guard that revives its closed bridge, interferes with B, or throws on later input.
 
+## Local focus discovery
+
+Use fresh Linux OMP processes with Send Context 2.10.0 or later, autofocus on, and diagnostics off. Give both processes the same isolated, owner-private `XDG_RUNTIME_DIR`, but separate HOME directories. For deterministic sequence assertions, use an isolated PTY that does not send a focus-state snapshot when reporting is enabled. Read only the [focus discovery records](/docs/architecture/context-bridge.md#local-terminal-focus-discovery) for these assertions.
+
+1. Before sending input, confirm two private records with distinct instance names, live PIDs, matching `/proc` start ticks, and zero focus sequence and timestamp.
+2. Focus B, then A. Each focus-in advances only its own sequence once. Both timestamps must be on the same Linux `CLOCK_MONOTONIC` clock and A's later focus-in must have the larger value. An independent clock check can bracket each injected report with Python's `time.clock_gettime_ns(time.CLOCK_MONOTONIC)`.
+3. Send focus-out, keyboard input, bracketed paste containing focus-like content, and `/ide` without focusing again. Wait through an idle interval and confirm neither focus record advances.
+4. Perform a successful `/new` in A. Its old record must disappear and its replacement must start at zero. Repeat with a cancelled switch: the existing record should advance on the next focus-in without changing instance.
+5. Opt out of autofocus in B and shut down A. Both records must disappear. A manual `/ide` in B should still select its bridge without creating a new focus record.
+
 ## Passive diagnostic capture
 
 Use two isolated fresh consoles with Send Context 2.9.0 or newer. Test the global `diagnostics` setting through `omp plugin config set omp-send-context diagnostics true`, with the QA HOME selected for that command as well as the consoles. Do not enable it in the maintainer's personal fleet as incidental QA.

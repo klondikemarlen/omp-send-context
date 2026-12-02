@@ -19,9 +19,11 @@ async function withBridge(
 ) {
   const originalHome = process.env.HOME
   const originalPort = process.env.OMP_CONTEXT_BRIDGE_PORT
+  const originalRuntimeDirectory = process.env.XDG_RUNTIME_DIR
   const homeDirectory = await fs.mkdtemp(path.join(os.tmpdir(), "omp-send-context-"))
   process.env.HOME = homeDirectory
   process.env.OMP_CONTEXT_BRIDGE_PORT = String(port)
+  delete process.env.XDG_RUNTIME_DIR
   const originalPlatform = Object.getOwnPropertyDescriptor(process, "platform")
   Object.defineProperty(process, "platform", { ...originalPlatform, value: platform })
   const pluginsLockFile = path.join(homeDirectory, ".omp", "plugins", "omp-plugins.lock.json")
@@ -97,6 +99,9 @@ async function withBridge(
       delete process.env.OMP_CONTEXT_BRIDGE_PORT
     } else {
       process.env.OMP_CONTEXT_BRIDGE_PORT = originalPort
+    }
+    if (originalRuntimeDirectory !== undefined) {
+      process.env.XDG_RUNTIME_DIR = originalRuntimeDirectory
     }
     Object.defineProperty(process, "platform", originalPlatform)
     process.stdout.write = originalStdoutWrite
@@ -991,13 +996,25 @@ test("when earlier cancellation skips session hooks, stdin activity restores aut
 
       await handlers.get("session_start")({}, context)
       process.stdin.emit("data", "\x1b[I")
-      await otherConsole.claim({ force: true })
+      await commands.get("ide").handler("status", context)
+      const otherClaimedAt = Date.now() + 1
+      await otherConsole.claim({
+        force: true,
+        claimedAt: otherClaimedAt,
+      })
+      assert.equal(JSON.parse(await fs.readFile(stateFile, "utf8")).endpoint, otherConsole.endpoint)
 
       // Act
       // OMP clears input; an earlier cancellation skips both of our switch hooks.
       inputHandler = undefined
-      // Node dispatches stdin before OMP delivers the report to its input listeners.
-      process.stdin.emit("data", "\x1b[I")
+      // Model a strictly later focus-in, not a same-millisecond activity tie.
+      const focusClock = t.mock.method(Date, "now", () => otherClaimedAt + 1)
+      try {
+        // Node dispatches stdin before OMP delivers the report to its input listeners.
+        process.stdin.emit("data", "\x1b[I")
+      } finally {
+        focusClock.mock.restore()
+      }
       await waitFor(
         async () =>
           JSON.parse(await fs.readFile(stateFile, "utf8")).endpoint !== otherConsole.endpoint
@@ -1008,7 +1025,10 @@ test("when earlier cancellation skips session hooks, stdin activity restores aut
       assert.equal((await postContext(selected, { prompt: "skipped-hook-context" })).status, 200)
       assert.equal(editorText, "skipped-hook-context ")
 
-      await otherConsole.claim({ force: true })
+      await otherConsole.claim({
+        force: true,
+        claimedAt: otherClaimedAt + 2,
+      })
       process.stdin.emit("data", "\x1b[O")
       await commands.get("ide").handler("status", context)
       assert.equal(JSON.parse(await fs.readFile(stateFile, "utf8")).endpoint, otherConsole.endpoint)

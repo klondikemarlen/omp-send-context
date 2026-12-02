@@ -23,6 +23,10 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## 2.10.0
+
+- Let local tab-pairing clients discover which participating Linux OMP console was focused. The private focus record does not contain input, prompts, or diagnostics, and does not change context routing.
+
 ## 2.9.2
 
 - Select the receiving console on Linux focus-in without typing or running `/ide` on OMP 19.2, which no longer forwards focus reports to extension input listeners.
