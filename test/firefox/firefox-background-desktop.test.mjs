@@ -236,10 +236,15 @@ async function enableHandoff(firefox) {
 }
 
 test("an unavailable desktop host is tried only after opt-in and reconnects on request after install", async () => {
+  // Arrange
   const preferences = new Map()
   const firefox = createFirefox({ preferences, hostAvailable: false })
 
-  assert.deepEqual(await firefox.fromPopup({ type: "get-desktop-handoff" }), {
+  // Act
+  const initialState = await firefox.fromPopup({ type: "get-desktop-handoff" })
+
+  // Assert
+  assert.deepEqual(initialState, {
     supported: true,
     enabled: false,
     connected: false,
@@ -276,26 +281,38 @@ test("an unavailable desktop host is tried only after opt-in and reconnects on r
 })
 
 test("a non-Linux Firefox background never starts the desktop host", async () => {
+  // Arrange
   const firefox = createFirefox({ os: "mac" })
-  assert.deepEqual(await enableHandoff(firefox), { supported: false })
+
+  // Act
+  const result = await enableHandoff(firefox)
+
+  // Assert
+  assert.deepEqual(result, { supported: false })
   assert.equal(firefox.ports.length, 0)
 })
 
 test("desktop prepare captures rich data without sending it; commit delivers the original selection exactly once", async () => {
+  // Arrange
   const firefox = createFirefox()
   await enableHandoff(firefox)
 
+  // Act
   await firefox.request("prepare")
+
+  // Assert
   assert.deepEqual(firefox.controlReplies, [{ type: "prepared", id: requestId, ok: true }])
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.deepEqual(firefox.clipboardWrites, [])
   firefox.selectText("Later selection")
 
+  // Act
   await firefox.request("commit")
   await firefox.request("commit")
   await firefox.request("prepare")
   await firefox.request("commit")
 
+  // Assert
   assert.deepEqual(firefox.controlReplies.slice(1), [
     { type: "committed", id: requestId, ok: true },
     { type: "committed", id: requestId, ok: false },
@@ -311,35 +328,46 @@ test("desktop prepare captures rich data without sending it; commit delivers the
 })
 
 test("an accepted commit uses the existing clipboard fallback once if normal delivery fails", async () => {
+  // Arrange
   const firefox = createFirefox({ nativeDelivery: { ok: false } })
   await enableHandoff(firefox)
 
+  // Act
   assert.equal((await firefox.request("prepare")).ok, true)
   assert.deepEqual(firefox.clipboardWrites, [])
   assert.equal((await firefox.request("commit")).ok, true)
   assert.equal((await firefox.request("commit")).ok, false)
 
+  // Assert
   assert.equal(firefox.nativeDeliveries.length, 1)
   assert.deepEqual(firefox.clipboardWrites, [firefox.nativeDeliveries[0].envelope.prompt])
 })
 
 test("an empty selection cleanly rejects prepare without starting either delivery path", async () => {
+  // Arrange
   const firefox = createFirefox()
   await enableHandoff(firefox)
   firefox.selectText("")
 
+  // Act
   assert.equal((await firefox.request("prepare")).ok, false)
   assert.equal((await firefox.request("commit")).ok, false)
+
+  // Assert
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.deepEqual(firefox.clipboardWrites, [])
 })
 
 test("a focused document replacement at the same URL does not acknowledge the original capture", async () => {
+  // Arrange
   const firefox = createFirefox()
   await enableHandoff(firefox)
   await firefox.request("prepare")
+
+  // Act
   firefox.loadDocument()
 
+  // Assert
   assert.equal((await firefox.request("commit")).ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
@@ -366,11 +394,15 @@ const changedOrigins = {
 
 for (const [scenario, change] of Object.entries(changedOrigins)) {
   test(`desktop commit is rejected when ${scenario}`, async () => {
+    // Arrange
     const firefox = createFirefox()
     await enableHandoff(firefox)
     assert.equal((await firefox.request("prepare")).ok, true)
+
+    // Act
     await change(firefox)
 
+    // Assert
     assert.equal((await firefox.request("commit")).ok, false)
     assert.deepEqual(firefox.nativeDeliveries, [])
   })
@@ -382,6 +414,7 @@ for (const [scenario, interrupt] of Object.entries({
   "the acknowledgement cannot be written": (firefox) => (firefox.ports.at(-1).closed = true),
 })) {
   test(`no delivery starts when ${scenario} during document recheck`, async () => {
+    // Arrange
     const firefox = createFirefox()
     await enableHandoff(firefox)
     assert.equal((await firefox.request("prepare")).ok, true)
@@ -389,10 +422,12 @@ for (const [scenario, interrupt] of Object.entries({
     const pendingCommit = firefox.request("commit")
     await settled()
 
+    // Act
     interrupt(firefox)
     firefox.finishConfirmation()
     await pendingCommit
 
+    // Assert
     assert.deepEqual(firefox.nativeDeliveries, [])
     assert.ok(!firefox.controlReplies.some((reply) => reply.type === "committed" && reply.ok))
   })
