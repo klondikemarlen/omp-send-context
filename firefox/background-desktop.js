@@ -28,7 +28,9 @@ browser.runtime.onMessage.addListener((message, sender) => {
 
 async function updateDesktopHost(message) {
   const supported = await desktopSupported
-  if (!supported) return { supported: false }
+  if (!supported) {
+    return { supported: false }
+  }
 
   if (message.type === "set-desktop-handoff" && typeof message.enabled === "boolean") {
     if (message.enabled) {
@@ -104,7 +106,9 @@ function isDesktopRequest(message) {
 }
 
 function replyToDesktopHost(session, reply) {
-  if (desktopSession !== session) return false
+  if (desktopSession !== session) {
+    return false
+  }
 
   try {
     session.port.postMessage(reply)
@@ -237,9 +241,13 @@ async function commitDesktopCapture(session, id) {
 
 async function findFocusedDesktopTab(capture) {
   const window = await browser.windows.getLastFocused()
-  if (!window.focused || window.id === undefined) return undefined
+  if (!window.focused || window.id === undefined) {
+    return undefined
+  }
 
-  if (capture.windowId !== undefined && capture.windowId !== window.id) return undefined
+  if (capture.windowId !== undefined && capture.windowId !== window.id) {
+    return undefined
+  }
 
   capture.windowId = window.id
   const [tab] = await browser.tabs.query({ active: true, windowId: window.id })

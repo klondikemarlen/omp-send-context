@@ -31,7 +31,7 @@ Use the published ZIP, not `npm run install:gnome`, for a released installation.
 
 ## Configure your shortcut
 
-**With the preferences-enabled candidate**, open **Extensions → OMP Send Context → Preferences**. Under **Desktop Shortcut**, choose **Change…** and press your new combination, for example **Ctrl+Alt+Shift+J**. Press **Escape** to keep the old binding, or choose **Clear** to unassign it. Opening preferences does not change your binding.
+**With the preferences-enabled candidate**, open **Extensions → OMP Send Context → Preferences**. Under **Desktop Shortcut**, choose **Change…** and press **Ctrl+Alt+J** to use the tested Firefox and Ptyxis shortcut. Press **Escape** to keep the old binding, or choose **Clear** to unassign it. Opening preferences does not change your binding.
 
 There is no shortcut assigned by default. GNOME's **Settings → Keyboard → Custom Shortcuts** launches commands; do not add a second binding there.
 
@@ -43,13 +43,13 @@ SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings set org.gnome.shell.extensions.omp-send-context \
-  desktop-shortcut "['<Control><Alt><Shift>j']"
+  desktop-shortcut "['<Control><Alt>j']"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings get org.gnome.shell.extensions.omp-send-context desktop-shortcut
 ```
 
-GNOME grabs this shortcut globally. Keep it distinct from the Firefox and editor commands (`Ctrl+Alt+J` by default on Linux). Changing the example from K to J does not change your saved desktop shortcut. The released Ptyxis-only companion does not forward keys to other applications.
+GNOME reserves the shortcut globally, even in applications the companion ignores. Versions 8 and 10 handle only Ptyxis: if you also want the independent Firefox or editor command on **Ctrl+Alt+J**, choose a different desktop shortcut. The Firefox context menu remains available.
 
 ### Use one desktop shortcut in Firefox and Ptyxis (candidate)
 
