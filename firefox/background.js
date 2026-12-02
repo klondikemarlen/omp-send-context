@@ -20,20 +20,19 @@ let debugLogging = false
 let debugIndicatorRevision = 0
 void updateDebugIndicator()
 
-browser.runtime.onInstalled.addListener(() => {
-  browser.menus.create({
-    id: MENU_ID,
-    title: "Send selection and link to OMP",
-    contexts: ["selection", "link"],
-    documentUrlPatterns: WEB_URL_PATTERNS,
-  })
-  browser.menus.create({
-    id: DEBUG_MENU_ID,
-    title: "Copy OMP Send Context debug log",
-    contexts: ["all"],
-    documentUrlPatterns: WEB_URL_PATTERNS,
-  })
+browser.menus.create({
+  id: MENU_ID,
+  title: "Send selection and link to OMP",
+  contexts: ["selection", "link"],
+  documentUrlPatterns: WEB_URL_PATTERNS,
 })
+browser.menus.create({
+  id: DEBUG_MENU_ID,
+  title: "Copy OMP Send Context debug log",
+  contexts: ["all"],
+  documentUrlPatterns: WEB_URL_PATTERNS,
+})
+
 browser.menus.onClicked.addListener((info, tab) => {
   if (info.menuItemId === DEBUG_MENU_ID) {
     void copyDebugLog(tab?.id)

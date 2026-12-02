@@ -31,7 +31,6 @@ async function runFlow(
   } = {}
 ) {
   const events = {
-    installed: event(),
     menuClicked: event(),
     browserAction: event(),
     messages: event(),
@@ -48,7 +47,6 @@ async function runFlow(
   let injected = false
   const browser = {
     runtime: {
-      onInstalled: events.installed,
       onMessage: events.messages,
       sendNativeMessage: async (_host, envelope) => {
         delivered.push(envelope)
