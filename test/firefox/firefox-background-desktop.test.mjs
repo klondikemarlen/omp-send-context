@@ -51,7 +51,6 @@ function createFirefox({
   const popupUrl = "moz-extension://test/popup.html"
   const browser = {
     runtime: {
-      onInstalled: event(),
       onMessage: event(),
       getURL: () => popupUrl,
       getPlatformInfo: async () => ({ os }),
@@ -115,7 +114,7 @@ function createFirefox({
       async setBadgeBackgroundColor() {},
       async setTitle() {},
     },
-    menus: { onClicked: event() },
+    menus: { create() {}, onClicked: event() },
     commands: { onCommand: event() },
   }
 
