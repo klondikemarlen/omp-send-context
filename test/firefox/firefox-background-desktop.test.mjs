@@ -304,9 +304,9 @@ test("desktop prepare captures rich data without sending it; commit delivers the
   assert.deepEqual(firefox.controlReplies, [{ type: "prepared", id: requestId, ok: true }])
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.deepEqual(firefox.clipboardWrites, [])
-  firefox.selectText("Later selection")
 
   // Act
+  firefox.selectText("Later selection")
   await firefox.request("commit")
   await firefox.request("commit")
   await firefox.request("prepare")

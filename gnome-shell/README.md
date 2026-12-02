@@ -1,8 +1,16 @@
 # GNOME Shell Companion
 
-This directory owns the native GNOME Shell companion. It captures Ptyxis selections and can delegate a desktop shortcut to Firefox. Released installation, candidate requirements, shortcut configuration, and selection limits belong in the [GNOME product guide](/docs/product/gnome-shell.md).
+This directory owns the GNOME Shell companion candidate. See the [GNOME product guide](/docs/product/gnome-shell.md) for released installation, shortcuts, and selection limits.
 
 The companion reads global PRIMARY selection while a recognized Ptyxis window is focused and sends it through the active OMP bridge. The focus check does not establish selection ownership. It does not patch or inject into Ptyxis; Ptyxis has no supported plugin ABI for this integration. The current metadata targets GNOME Shell 50.
+
+## Use one desktop shortcut in Firefox and Ptyxis (candidate)
+
+Install the companion candidate, Firefox add-on 1.8.32 or later, and native host 1.7.6 or later. Follow the [native host setup](/docs/product/firefox.md#install-the-linux-native-messaging-host), including registration for sandboxed Firefox.
+
+1. In **Extensions → OMP Send Context → Preferences → Desktop Shortcut**, choose **Change…** and press **Ctrl+Alt+J**. Escape cancels; Clear unassigns. GNOME reserves the chord globally, so choose a different one if you need independent editor shortcuts.
+2. Enable **Allow the GNOME shortcut in Firefox** in exactly one Firefox profile. If the receiver was installed after Firefox started, choose **Reconnect**.
+3. Select text in focused Firefox or Ptyxis and press the shortcut once. Firefox supplies its own selection and page metadata; Ptyxis keeps its terminal behavior. Other applications are ignored.
 
 ## Architecture and runtime
 

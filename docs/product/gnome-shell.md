@@ -2,7 +2,7 @@
 
 The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10625/omp-send-context/) sends PRIMARY selections while a Ptyxis window is focused. [Version 10](https://extensions.gnome.org/review/79349) is available for **GNOME Shell 50**. GNOME's extension version is independent of the OMP plugin version.
 
-The published v8 and v10 companions capture only from Ptyxis. The [Firefox handoff candidate](#use-one-desktop-shortcut-in-firefox-and-ptyxis-candidate) delegates to the Firefox add-on; it does not make GNOME a general desktop capture tool. Use the editor integration for VS Code and Devin.
+The published v8 and v10 companions capture only from Ptyxis. Use the Firefox add-on for browser selections and the editor integration for VS Code and Devin.
 
 ## Install
 
@@ -31,8 +31,6 @@ Use the published ZIP, not `npm run install:gnome`, for a released installation.
 
 ## Configure your shortcut
 
-**With the preferences-enabled candidate**, open **Extensions → OMP Send Context → Preferences**. Under **Desktop Shortcut**, choose **Change…** and press **Ctrl+Alt+J** to use the tested Firefox and Ptyxis shortcut. Press **Escape** to keep the old binding, or choose **Clear** to unassign it. Opening preferences does not change your binding.
-
 There is no shortcut assigned by default. GNOME's **Settings → Keyboard → Custom Shortcuts** launches commands; do not add a second binding there.
 
 **Released versions 8 and 10** do not include the preferences window. To configure those versions from a terminal:
@@ -43,19 +41,13 @@ SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings set org.gnome.shell.extensions.omp-send-context \
-  desktop-shortcut "['<Control><Alt>j']"
+  desktop-shortcut "['<Control><Alt><Shift>j']"
 
 GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
   gsettings get org.gnome.shell.extensions.omp-send-context desktop-shortcut
 ```
 
 GNOME reserves the shortcut globally, even in applications the companion ignores. Versions 8 and 10 handle only Ptyxis: if you also want the independent Firefox or editor command on **Ctrl+Alt+J**, choose a different desktop shortcut. The Firefox context menu remains available.
-
-### Use one desktop shortcut in Firefox and Ptyxis (candidate)
-
-This requires a GNOME companion with Firefox handoff support, Firefox add-on 1.8.32 or later, and the Linux desktop receiver included with native host 1.7.6 or later. Updating Firefox alone does not add handoff support to an older GNOME companion. Follow the [Firefox host setup](firefox.md#install-the-linux-native-messaging-host), including registration for sandboxed Firefox.
-
-Select **Allow the GNOME shortcut in Firefox** in **one** Firefox profile’s OMP Send Context popup. In Firefox, select a line on a GitHub diff and press your configured **desktop** shortcut. Firefox builds and delivers the same rich handoff as its own command; the website never receives the desktop key and GNOME never reads the browser selection. In Ptyxis, the same shortcut keeps its terminal behavior. Other applications are ignored. If the receiver is unavailable, use **Reconnect** after installing the host. If several profiles are connected, turn off the option in all but one. The Firefox context menu still works without desktop routing.
 
 ## Send context
 

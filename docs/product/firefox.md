@@ -8,7 +8,7 @@ On an ordinary `http://` or `https://` page:
 
 1. Select text.
 2. Press `Ctrl+Alt+J` (Linux/Windows) or `Command+Alt+J` (macOS), or open the page context menu and choose **Send selection and link to OMP**.
-3. Check the active OMP prompt. For a different binding, use Firefox's **about:addons → Manage Extension Shortcuts**. A custom binding takes precedence over the suggested default. For a shortcut that a website cannot intercept, see the [GNOME desktop handoff](gnome-shell.md#use-one-desktop-shortcut-in-firefox-and-ptyxis-candidate).
+3. Check the active OMP prompt. For a different binding, use Firefox's **about:addons → Manage Extension Shortcuts**. A custom binding takes precedence over the suggested default.
 
 A generic web page packet contains the document title when available, the page URL, and selected text in a fenced block under `## Web page`. On GitHub pull-request pages, the packet uses `## GitHub` and can include a selected diff file, version (`original` or `modified`), change kind, lines, a permalink, and a head commit SHA only when the page exposes it. The URL is retained even when the richer diff metadata is unavailable.
 
