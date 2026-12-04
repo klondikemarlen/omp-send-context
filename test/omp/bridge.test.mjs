@@ -42,12 +42,6 @@ async function withBridge(
   const handlers = new Map()
   const commands = new Map()
   const sentMessages = []
-  const terminalWrites = []
-  const originalStdoutWrite = process.stdout.write
-  process.stdout.write = (data) => {
-    terminalWrites.push(String(data))
-    return true
-  }
 
   try {
     let loadCount = 0
@@ -84,7 +78,6 @@ async function withBridge(
       homeDirectory,
       sentMessages,
       stateFile: path.join(homeDirectory, ".omp", "agent", "editor-context-bridge.json"),
-      terminalWrites,
       pluginsLockFile,
       async reloadExtension(beforeLoad = async () => {}) {
         await handlers.get("session_shutdown")?.()
@@ -104,7 +97,6 @@ async function withBridge(
       process.env.XDG_RUNTIME_DIR = originalRuntimeDirectory
     }
     Object.defineProperty(process, "platform", originalPlatform)
-    process.stdout.write = originalStdoutWrite
     await fs.rm(homeDirectory, {
       recursive: true,
       force: true,
@@ -460,7 +452,7 @@ test("when Linux focus routing is explicitly disabled, the plugin leaves it disa
 test("when diagnostics toggles with forced focus, capture changes without repairing a lost subscription", async () => {
   await withBridge(
     BASE_PORT + 31,
-    async ({ handlers, homeDirectory, pluginsLockFile, stateFile, terminalWrites }) => {
+    async ({ handlers, homeDirectory, pluginsLockFile, stateFile }) => {
       // Arrange
       const inputHandlers = new Set()
       const context = {
@@ -507,7 +499,6 @@ test("when diagnostics toggles with forced focus, capture changes without repair
 
       // Assert
       assert.equal(inputHandlers.size, 0)
-      assert.deepEqual(terminalWrites, ["\x1b[?1004h"])
       assert.equal(await fs.readFile(stateFile, "utf8"), originalState)
     },
     {
@@ -517,10 +508,10 @@ test("when diagnostics toggles with forced focus, capture changes without repair
   )
 })
 
-test("when diagnostics is enabled with autofocus opted out, capture starts without terminal controls", async () => {
+test("when diagnostics is enabled with autofocus opted out, capture starts without focus listeners", async () => {
   await withBridge(
     BASE_PORT + 32,
-    async ({ handlers, homeDirectory, pluginsLockFile, terminalWrites }) => {
+    async ({ handlers, homeDirectory, pluginsLockFile }) => {
       // Arrange
       await handlers.get("session_start")({}, { hasUI: true, ui: {} })
       const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
@@ -552,7 +543,6 @@ test("when diagnostics is enabled with autofocus opted out, capture starts witho
       const snapshot = records.find((record) => record.event === "snapshot")
       assert.equal(snapshot.details.focusSubscriptionRegistered, false)
       assert.equal(snapshot.details.stdinGuardPresent, false)
-      assert.deepEqual(terminalWrites, [])
     },
     { pluginSettings: { claimIdeContextOnFocus: false } }
   )
@@ -561,7 +551,7 @@ test("when diagnostics is enabled with autofocus opted out, capture starts witho
 test("when plugin settings change in a running Linux session, focus routing follows them", async () => {
   await withBridge(
     BASE_PORT + 13,
-    async ({ handlers, pluginsLockFile, terminalWrites }) => {
+    async ({ handlers, pluginsLockFile }) => {
       // Arrange
       let focusHandler
       let focusUnsubscribed = false
@@ -594,7 +584,6 @@ test("when plugin settings change in a running Linux session, focus routing foll
         })
       )
       await waitFor(() => typeof focusHandler === "function")
-      assert.deepEqual(terminalWrites, ["\x1b[?1004h"])
 
       await fs.writeFile(
         pluginsLockFile,
@@ -608,7 +597,6 @@ test("when plugin settings change in a running Linux session, focus routing foll
       )
       // Assert
       await waitFor(() => focusUnsubscribed)
-      assert.deepEqual(terminalWrites, ["\x1b[?1004h", "\x1b[?1004l"])
     },
     {
       pluginSettings: {
@@ -621,7 +609,7 @@ test("when plugin settings change in a running Linux session, focus routing foll
 test("when running outside Linux by default, focus routing is disabled", async () => {
   await withBridge(
     BASE_PORT + 12,
-    async ({ commands, handlers, terminalWrites }) => {
+    async ({ commands, handlers }) => {
       // Arrange
       let subscribed = false
       const context = {
@@ -641,7 +629,6 @@ test("when running outside Linux by default, focus routing is disabled", async (
 
       // Assert
       assert.equal(subscribed, false)
-      assert.deepEqual(terminalWrites, [])
     },
     {
       platform: "darwin",
@@ -681,7 +668,7 @@ test("when terminal input listeners are unavailable, focus routing warns", async
 test("when the focus flag is enabled, an xterm focus report claims the bridge", async () => {
   await withBridge(
     BASE_PORT + 7,
-    async ({ handlers, stateFile, terminalWrites }) => {
+    async ({ handlers, stateFile }) => {
       // Arrange
       const ownerPort = BASE_PORT + 8
       const ownerServer = createServer((_request, response) => {
@@ -733,7 +720,6 @@ test("when the focus flag is enabled, an xterm focus report claims the bridge", 
         assert.deepEqual(focusResult, { consume: true })
         await handlers.get("session_shutdown")()
         assert.equal(focusUnsubscribed, true)
-        assert.deepEqual(terminalWrites, ["\x1b[?1004h", "\x1b[?1004l"])
       } finally {
         await new Promise((resolve) => ownerServer.close(resolve))
       }

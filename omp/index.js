@@ -4,8 +4,10 @@ import { dirname, join } from "node:path"
 import { fileURLToPath } from "node:url"
 
 import { createBridgeRuntime } from "./bridge-runtime.js"
+import { createGnomeForegroundCheck } from "./gnome-foreground.js"
 import { classifyTerminalActivity } from "./terminal-activity.js"
 import { createTerminalFocusObserver } from "./terminal-focus.js"
+import { enableTerminalFocusReports } from "./terminal-focus-mode.js"
 import { registerTerminalFocus } from "./terminal-focus-registration.js"
 import { createRoutingDiagnostics } from "./routing-diagnostics.js"
 
@@ -19,6 +21,8 @@ const DEFAULT_CLAIM_IDE_CONTEXT_ON_FOCUS = process.platform === "linux"
 const RELOAD_ACTIVITY_KEY = Symbol.for("omp-send-context.reload-activity")
 
 export default function ompSendContextExtension(pi) {
+  const checkForeground = createGnomeForegroundCheck()
+  let pendingForegroundCheck
   let activeContext
   let bridge
   let focusUnsubscribe
@@ -80,6 +84,7 @@ export default function ompSendContextExtension(pi) {
         )
         return
       }
+      cancelForegroundCheck()
       await refreshFocusClaiming(pi, { rebind: true })
       if (await claimCurrentConsole(claimedAt)) {
         const autofocusNotice =
@@ -293,7 +298,7 @@ export default function ompSendContextExtension(pi) {
     // Rearm first: OMP can clear extension listeners without sending us a session hook.
     process.stdin.removeListener("data", handleStdin)
     process.stdin.prependListener("data", handleStdin)
-    process.stdout.write("\x1b[?1004h")
+    enableTerminalFocusReports()
   }
 
   function handleStdin(chunk) {
@@ -337,6 +342,7 @@ export default function ompSendContextExtension(pi) {
   }
 
   function resetFocusInput() {
+    cancelForegroundCheck()
     focusSettingsGeneration += 1
     process.stdin.removeListener("data", handleStdin)
     observeRawFocus = undefined
@@ -346,7 +352,6 @@ export default function ompSendContextExtension(pi) {
     }
     focusUnsubscribe()
     focusUnsubscribe = undefined
-    process.stdout.write("\x1b[?1004l")
   }
 
   function handleFocusInput(data) {
@@ -361,6 +366,7 @@ export default function ompSendContextExtension(pi) {
     const activity = classifyTerminalActivity(data)
     routingDiagnostics?.observeInput(activity.hasActivity ? "keyboard" : "terminal-report")
     if (activity.hasActivity) {
+      cancelForegroundCheck()
       selectOnActivity(Date.now())
     }
     return activity.data.length > 0 ? { data: activity.data } : { consume: true }
@@ -368,10 +374,31 @@ export default function ompSendContextExtension(pi) {
 
   function recordFocus(focused, observedAt, focusNs) {
     routingDiagnostics?.observeInput(focused ? "focus-in" : "focus-out")
+    cancelForegroundCheck()
     if (!focused) return
-
     focusRegistration?.recordFocus(focusNs)
-    selectOnActivity(observedAt)
+
+    if (!checkForeground) {
+      selectOnActivity(observedAt)
+      return
+    }
+
+    const check = new AbortController()
+    pendingForegroundCheck = check
+    void confirmForeground(check, observedAt)
+  }
+
+  async function confirmForeground(check, observedAt) {
+    const foreground = await checkForeground({ signal: check.signal })
+    if (check.signal.aborted) return
+
+    pendingForegroundCheck = undefined
+    if (foreground === true) selectOnActivity(observedAt)
+  }
+
+  function cancelForegroundCheck() {
+    pendingForegroundCheck?.abort()
+    pendingForegroundCheck = undefined
   }
 
   function selectOnActivity(observedAt) {
