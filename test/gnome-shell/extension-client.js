@@ -36,7 +36,10 @@ let keybindingCallback
 const browserWindow = JSON.parse(ARGV[2] ?? "null")
 const desktopCalls = []
 let clipboardReads = 0
-const Meta = { KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 } }
+const Meta = {
+  KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 },
+  KeyBindingAction: { NONE: 0 },
+}
 const Shell = {
   ActionMode: { NORMAL: 1 },
   WindowTracker: {
@@ -61,8 +64,11 @@ const Main = {
   wm: {
     addKeybinding: (_name, _settings, _flags, _modes, callback) => {
       keybindingCallback = callback
+      return 1
     },
-    removeKeybinding: () => {},
+    removeKeybinding: () => {
+      keybindingCallback = null
+    },
   },
   notify: (_title, message) => notifications.push(message),
 }
@@ -201,7 +207,7 @@ async function runDesktopShortcut(action) {
   }
 
   try {
-    await keybindingCallback()
+    await keybindingCallback?.()
     await Promise.all(overlappingPresses)
   } finally {
     for (const service of services) {

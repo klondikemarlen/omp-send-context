@@ -28,11 +28,42 @@ const loadExtension = Function(
     .replace("export default class", "class")}\nreturn OmpSendContextExtension`
 )
 
+const ptyxisWindow = {
+  get_gtk_application_id: () => "org.gnome.Ptyxis",
+  get_title: () => "Project terminal",
+  get_wm_class: () => null,
+}
+const firefoxWindow = {
+  get_gtk_application_id: () => null,
+  get_wm_class: () => "firefox",
+}
+const editorWindow = {
+  get_gtk_application_id: () => "com.visualstudio.code",
+  get_wm_class: () => "Code",
+}
+
+function createSignals() {
+  const callbacks = new Map()
+  return {
+    connect(signal, callback) {
+      callbacks.set(signal, callback)
+      return signal
+    },
+    disconnect(signal) {
+      callbacks.delete(signal)
+    },
+    emit(signal) {
+      callbacks.get(signal)?.()
+    },
+  }
+}
+
 function createExtensionHarness(t) {
   // Arrange
   const notifications = []
   const messages = []
-  let shortcut
+  let binding = null
+  let accelerators = ["<Ctrl><Shift>j"]
   let clipboardCallback
   let replyToClipboard = true
   let waitForBridgeStateRead = false
@@ -40,15 +71,11 @@ function createExtensionHarness(t) {
   const state = JSON.stringify({ endpoint: "http://127.0.0.1:47687", token: "test-token" })
   const previousDisplay = Object.getOwnPropertyDescriptor(global, "display")
 
-  global.display = {
-    focus_window: {
-      get_gtk_application_id: () => "org.gnome.Ptyxis",
-      get_title: () => "Project terminal",
-      get_wm_class: () => null,
-    },
-    connect: () => 1,
-    disconnect: () => {},
+  const display = {
+    ...createSignals(),
+    focus_window: ptyxisWindow,
   }
+  global.display = display
 
   const Gio = {
     _promisify: () => {},
@@ -86,8 +113,18 @@ function createExtensionHarness(t) {
     build_filenamev: (parts) => parts.join("/"),
     get_home_dir: () => "/home/test",
   }
-  const Meta = { KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 } }
-  const Shell = { ActionMode: { NORMAL: 1 } }
+  const Meta = {
+    KeyBindingFlags: { IGNORE_AUTOREPEAT: 1 },
+    KeyBindingAction: { NONE: 0 },
+  }
+  const Shell = {
+    ActionMode: { NORMAL: 1 },
+    WindowTracker: {
+      get_default: () => ({
+        get_window_app: () => null,
+      }),
+    },
+  }
   const Soup = {
     Message: {
       new: (_method, uri) => ({
@@ -119,22 +156,28 @@ function createExtensionHarness(t) {
   }
   const Main = {
     sessionMode: {
+      ...createSignals(),
       isLocked: false,
       isGreeter: false,
-      connect: () => 1,
-      disconnect: () => {},
     },
     wm: {
-      addKeybinding: (_name, _settings, _flags, _modes, callback) => {
-        shortcut = callback
+      addKeybinding: (name, settings, _flags, _modes, callback) => {
+        assert.equal(binding, null, "GNOME must not register a duplicate binding")
+        binding = { name, settings, callback }
+        return 1
       },
-      removeKeybinding: () => {},
+      removeKeybinding: (name) => {
+        assert.equal(binding?.name, name, "GNOME must only remove a registered binding")
+        binding = null
+      },
     },
     notify: (_title, message) => notifications.push(message),
   }
   class Extension {
     getSettings() {
-      return {}
+      return {
+        get_strv: () => accelerators,
+      }
     }
   }
 
@@ -150,7 +193,7 @@ function createExtensionHarness(t) {
     createEnvelope,
     isPtyxisApplication,
     () => assert.fail("Ptyxis must not dispatch to Firefox"),
-    () => false
+    (applicationId) => applicationId === "firefox"
   )
   const extension = new ExtensionClass()
 
@@ -165,10 +208,27 @@ function createExtensionHarness(t) {
 
   return {
     extension,
+    display,
     messages,
     notifications,
     get shortcut() {
-      return shortcut
+      return binding?.callback
+    },
+    setFocus(window) {
+      display.focus_window = window
+      display.emit("notify::focus-window")
+    },
+    setLocked(isLocked) {
+      Main.sessionMode.isLocked = isLocked
+      Main.sessionMode.emit("updated")
+    },
+    setAccelerators(value) {
+      accelerators = value
+    },
+    async pressShortcut(accelerator) {
+      if (binding?.settings.get_strv(binding.name).includes(accelerator)) {
+        await binding.callback()
+      }
     },
     get clipboardCallback() {
       return clipboardCallback
@@ -236,4 +296,131 @@ test("when bridge state arrives after disable and re-enable, stale work is ignor
   // Assert
   assert.equal(harness.messages.length, 0)
   assert.deepEqual(harness.notifications, [])
+})
+
+test("when focus crosses editor and supported windows, only supported windows hold the shortcut", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.setFocus(editorWindow)
+
+  // Act
+  harness.extension.enable()
+  const inEditorOnEnable = harness.shortcut
+  harness.setFocus(firefoxWindow)
+  const inFirefox = harness.shortcut
+  harness.setFocus(ptyxisWindow)
+  const inPtyxis = harness.shortcut
+  harness.setFocus(editorWindow)
+
+  // Assert
+  assert.equal(inEditorOnEnable, undefined)
+  assert.equal(typeof inFirefox, "function")
+  assert.equal(inPtyxis, inFirefox)
+  assert.equal(harness.shortcut, undefined)
+})
+
+test("when locking and unlocking over a supported window, the binding is removed and restored", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.setLocked(true)
+
+  // Act
+  harness.extension.enable()
+  const onLockedEnable = harness.shortcut
+  harness.setLocked(false)
+  const afterUnlock = harness.shortcut
+  harness.setLocked(true)
+  const afterLock = harness.shortcut
+  harness.setLocked(false)
+
+  // Assert
+  assert.equal(onLockedEnable, undefined)
+  assert.equal(typeof afterUnlock, "function")
+  assert.equal(afterLock, undefined)
+  assert.equal(typeof harness.shortcut, "function")
+})
+
+test("when focus becomes null, disabling leaves no listener that can grab the shortcut again", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.extension.enable()
+
+  // Act
+  harness.setFocus(null)
+  const withoutFocus = harness.shortcut
+  harness.extension.disable()
+  harness.setFocus(ptyxisWindow)
+  harness.setLocked(false)
+
+  // Assert
+  assert.equal(withoutFocus, undefined)
+  assert.equal(harness.shortcut, undefined)
+})
+
+test("when settings change or clear, only the latest configured shortcut sends", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.extension.enable()
+
+  // Act
+  harness.setAccelerators(["<Ctrl><Alt>u"])
+  await harness.pressShortcut("<Ctrl><Shift>j")
+  const sendsWithOldAccelerator = harness.messages.length
+  await harness.pressShortcut("<Ctrl><Alt>u")
+  const sendsWithEditedAccelerator = harness.messages.length
+  harness.setAccelerators([])
+  await harness.pressShortcut("<Ctrl><Alt>u")
+  const sendsWhileCleared = harness.messages.length
+  harness.setAccelerators(["<Super>k"])
+  await harness.pressShortcut("<Super>k")
+  const sendsWhileFocused = harness.messages.length
+  harness.setFocus(editorWindow)
+  harness.setAccelerators(["<Ctrl><Alt>u"])
+  await harness.pressShortcut("<Ctrl><Alt>u")
+  const sendsInEditor = harness.messages.length
+  harness.setFocus(ptyxisWindow)
+  await harness.pressShortcut("<Super>k")
+  const sendsWithOldAcceleratorAfterRefocus = harness.messages.length
+  await harness.pressShortcut("<Ctrl><Alt>u")
+
+  // Assert
+  assert.equal(sendsWithOldAccelerator, 0)
+  assert.equal(sendsWithEditedAccelerator, 1)
+  assert.equal(sendsWhileCleared, 1)
+  assert.equal(sendsWhileFocused, 2)
+  assert.equal(sendsInEditor, 2)
+  assert.equal(sendsWithOldAcceleratorAfterRefocus, 2)
+  assert.equal(harness.messages.length, 3)
+})
+
+test("when the shell has changed focus before notifying the extension, the old binding cannot send", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.extension.enable()
+
+  // Act
+  harness.display.focus_window = editorWindow
+  await harness.shortcut()
+
+  // Assert
+  assert.equal(harness.clipboardCallback, undefined)
+  assert.deepEqual(harness.messages, [])
+})
+
+test("when a removed callback arrives after focus returns, only the current binding can send", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.extension.enable()
+  const removedShortcut = harness.shortcut
+  harness.setFocus(editorWindow)
+  harness.setFocus(ptyxisWindow)
+
+  // Act
+  await removedShortcut()
+  const sendsAfterRemovedShortcut = harness.messages.length
+  await harness.shortcut()
+
+  // Assert
+  assert.equal(sendsAfterRemovedShortcut, 0)
+  assert.equal(harness.messages.length, 1)
 })
