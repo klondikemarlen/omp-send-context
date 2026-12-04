@@ -63,9 +63,9 @@ gnome-extensions enable omp-send-context-gnome@klondikemarlen.github.io
 gnome-extensions info omp-send-context-gnome@klondikemarlen.github.io
 ```
 
-In the test account, open the **Extensions** app and open preferences for **OMP Send Context**. A fresh install should show no shortcut; an upgrade should show the existing binding. Start recording, press **Escape**, and confirm nothing changed. Record **Ctrl+Alt+J**, close preferences, then reopen them and confirm the shortcut persisted. Clear it, verify it is unassigned, and record it again for the delivery checks below. Do not add a custom command in GNOME Settings.
+In the test account, open the **Extensions** app and open preferences for **OMP Send Context**. A fresh install should show no shortcut; an upgrade should show the existing binding. Start recording, press **Escape**, and confirm nothing changed. Record **Ctrl+Shift+J**, close preferences, then reopen them and confirm the shortcut persisted. Clear it, verify it is unassigned, and record it again for the delivery checks below. Do not add a custom command in GNOME Settings.
 
-The compositor owns the registered accelerator; there is no supported consume-and-re-send operation or shortcut pass-through.
+Assign the same chord to `ompContext.insertEditorContext` in a test editor. After sending from Firefox and Ptyxis, focus the editor and send a new selection once. Expect one editor handoff, not a terminal handoff or a swallowed keypress. Switch back to each supported app and repeat; the companion must reclaim the binding without changing the saved shortcut. It must not synthesize a replacement key event.
 
 Open a fresh OMP process in the same test account after linking the checkout. OMP loads extension modules at process startup, so an existing process may retain the previously installed plugin even when the link is corrected. Confirm the process uses the checkout-linked plugin, not merely a matching plugin version, and confirm `~/.omp/agent/editor-context-bridge.json` exists without printing or copying its contents.
 
@@ -74,7 +74,7 @@ With a harmless, non-sensitive selection freshly made in a focused Ptyxis window
 ### Firefox handoff in the same desktop session
 
 1. Register the candidate Linux hosts in the test account. For Snap or Flatpak, use the [sandbox registration](../product/firefox.md#install-the-linux-native-messaging-host). Load the matching Firefox add-on, enable the GNOME shortcut option in its toolbar popup, and keep only that profile connected.
-2. In the focused Firefox window, select a harmless source line on a public GitHub PR’s **Files changed** tab. Press the configured **desktop** shortcut once. Expect exactly one unsubmitted Firefox handoff in OMP with the selected code and its line permalink; GitHub search must stay closed. Repeat the Ptyxis check above with the same binding.
+2. In the focused Firefox window, select a harmless source line on a public GitHub PR’s **Files changed** tab. Press the configured **desktop** shortcut once. Expect exactly one unsubmitted Firefox handoff in OMP with the selected code and its line permalink; neither Browser Console nor GitHub search should open. Repeat the Ptyxis check above with the same binding.
 3. Turn off the option and retry in Firefox. Expect a receiver-unavailable notice and no insertion or clipboard change. With two connected profiles, expect no insertion in either. Focus an unrelated application and verify the shortcut sends nothing.
 4. Verify the ordinary Firefox command and context menu still work without desktop handoff. Do not treat this check, a simulated Shell caller, or a headless activation as evidence of an actual compositor keypress.
 

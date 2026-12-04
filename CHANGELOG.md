@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Release the GNOME companion candidate’s shortcut outside Firefox and Ptyxis so editors can use the same key combination.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
 - Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
 - Add an opt-in Firefox handoff to the GNOME companion candidate: the desktop shortcut can request a rich browser selection without sending a key to the page or reading PRIMARY in Firefox.
