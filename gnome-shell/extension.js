@@ -10,34 +10,32 @@ import { createEnvelope, isPtyxisApplication } from "./context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "./firefox.js"
 
 const EXTENSION_NAME = "OMP Send Context"
+const DESKTOP_SHORTCUT = "desktop-shortcut"
 
 export default class OmpSendContextExtension extends Extension {
   enable() {
-    const settings = this.getSettings()
     const captureSession = {
+      settings: this.getSettings(),
       bridge: new OmpBridgeClient(),
       cancellable: new Gio.Cancellable(),
       focusGeneration: 0,
+      shortcutCallback: null,
       isSending: false,
     }
 
     captureSession.focusChangedId = global.display.connect("notify::focus-window", () => {
       captureSession.focusGeneration += 1
+      this.#syncShortcut(captureSession)
     })
     captureSession.sessionModeChangedId = Main.sessionMode.connect("updated", () => {
       if (!isDesktopUnlocked()) {
         captureSession.focusGeneration += 1
       }
+      this.#syncShortcut(captureSession)
     })
 
     this.captureSession = captureSession
-    Main.wm.addKeybinding(
-      "desktop-shortcut",
-      settings,
-      Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
-      Shell.ActionMode.NORMAL,
-      () => this.sendFocusedContext(captureSession)
-    )
+    this.#syncShortcut(captureSession)
   }
 
   disable() {
@@ -45,11 +43,44 @@ export default class OmpSendContextExtension extends Extension {
     if (!captureSession) return
 
     this.captureSession = null
-    Main.wm.removeKeybinding("desktop-shortcut")
+    this.#removeShortcut(captureSession)
     global.display.disconnect(captureSession.focusChangedId)
     Main.sessionMode.disconnect(captureSession.sessionModeChangedId)
     captureSession.cancellable.cancel()
     captureSession.bridge.close()
+  }
+
+  #syncShortcut(captureSession) {
+    if (!isDesktopUnlocked() || !getSupportedWindowApplication(global.display.focus_window)) {
+      this.#removeShortcut(captureSession)
+      return
+    }
+    if (captureSession.shortcutCallback) return
+
+    const onShortcut = () => {
+      if (captureSession.shortcutCallback !== onShortcut) return
+
+      return this.sendFocusedContext(captureSession)
+    }
+
+    // Mutter watches this setting for edits and treats an empty list as unassigned.
+    const action = Main.wm.addKeybinding(
+      DESKTOP_SHORTCUT,
+      captureSession.settings,
+      Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
+      Shell.ActionMode.NORMAL,
+      onShortcut
+    )
+    if (action !== Meta.KeyBindingAction.NONE) {
+      captureSession.shortcutCallback = onShortcut
+    }
+  }
+
+  #removeShortcut(captureSession) {
+    if (!captureSession.shortcutCallback) return
+
+    captureSession.shortcutCallback = null
+    Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
   }
 
   async sendFocusedContext(captureSession) {
@@ -62,20 +93,8 @@ export default class OmpSendContextExtension extends Extension {
     }
 
     const sourceWindow = global.display.focus_window
-    if (!sourceWindow) return
-
-    const gtkApplication = sourceWindow.get_gtk_application_id()
-    const wmClass = sourceWindow.get_wm_class()
-    const application = gtkApplication || wmClass
-    const isPtyxis = isPtyxisApplication(application)
-    const isFirefox =
-      !isPtyxis &&
-      (isFirefoxApplication(gtkApplication) ||
-        isFirefoxApplication(wmClass) ||
-        isFirefoxApplication(
-          Shell.WindowTracker.get_default().get_window_app(sourceWindow)?.get_id()
-        ))
-    if (!isPtyxis && !isFirefox) return
+    const application = getSupportedWindowApplication(sourceWindow)
+    if (!application) return
 
     const { focusGeneration } = captureSession
     const isCurrent = () =>
@@ -86,7 +105,7 @@ export default class OmpSendContextExtension extends Extension {
 
     captureSession.isSending = true
     try {
-      if (isPtyxis) {
+      if (isPtyxisApplication(application)) {
         await this.sendPtyxisSelection(captureSession.bridge, {
           sourceWindow,
           application,
@@ -134,6 +153,28 @@ export default class OmpSendContextExtension extends Extension {
 
 function isDesktopUnlocked() {
   return !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter
+}
+
+function getSupportedWindowApplication(window) {
+  if (!window) {
+    return null
+  }
+
+  const gtkApplication = window.get_gtk_application_id()
+  const wmClass = window.get_wm_class()
+  const application = gtkApplication || wmClass
+  if (isPtyxisApplication(application)) {
+    return application
+  }
+  if (isFirefoxApplication(gtkApplication)) {
+    return gtkApplication
+  }
+  if (isFirefoxApplication(wmClass)) {
+    return wmClass
+  }
+
+  const trackedApplication = Shell.WindowTracker.get_default().get_window_app(window)?.get_id()
+  return isFirefoxApplication(trackedApplication) ? trackedApplication : null
 }
 
 function getPrimarySelectionText() {

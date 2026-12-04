@@ -8,9 +8,10 @@ The companion reads global PRIMARY selection while a recognized Ptyxis window is
 
 Install the companion candidate, Firefox add-on 1.8.32 or later, and native host 1.7.6 or later. Follow the [native host setup](/docs/product/firefox.md#install-the-linux-native-messaging-host), including registration for sandboxed Firefox.
 
-1. In **Extensions → OMP Send Context → Preferences → Desktop Shortcut**, choose **Change…** and press **Ctrl+Alt+J**. Escape cancels; Clear unassigns. GNOME reserves the chord globally, so choose a different one if you need independent editor shortcuts.
+1. In **Extensions → OMP Send Context → Preferences → Desktop Shortcut**, choose **Change…** and press the chord you want, for example **Ctrl+Shift+J**. Escape cancels; Clear unassigns. New installations start unassigned.
 2. Enable **Allow the GNOME shortcut in Firefox** in exactly one Firefox profile. If the receiver was installed after Firefox started, choose **Reconnect**.
-3. Select text in focused Firefox or Ptyxis and press the shortcut once. Firefox supplies its own selection and page metadata; Ptyxis keeps its terminal behavior. Other applications are ignored.
+3. Select text in focused Firefox or Ptyxis and press the shortcut once. Firefox supplies its own selection and page metadata; Ptyxis keeps its terminal behavior. While Firefox has focus, the GNOME shortcut takes precedence over a browser shortcut such as **Ctrl+Shift+J** for Browser Console.
+4. To use the same chord in Devin or VS Code, assign it to `ompContext.insertEditorContext` in the editor’s keyboard shortcuts. The companion releases its binding when neither Firefox nor Ptyxis has focus; the editor receives the original keypress.
 
 ## Architecture and runtime
 
