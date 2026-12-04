@@ -25,6 +25,10 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## 2.10.2
+
+- Restore focus-only selection when OMP redirects output to its log. Displaying a background Ptyxis tab on GNOME must not redirect the next send away from the terminal you selected.
+
 ## 2.10.0
 
 - Let local tab-pairing clients discover which participating Linux OMP console was focused. The private focus record does not contain input, prompts, or diagnostics, and does not change context routing.

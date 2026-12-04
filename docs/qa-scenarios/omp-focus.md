@@ -56,6 +56,14 @@ OMP owns key dispatch and standalone-Escape timing. Never feed incomplete keys i
 5. Repeat cancellation with the extension **after** Send Context. Recovery must not depend on handler ordering or on a successful `session_switch` event.
 6. Run `/ide` in A, then focus B and A again. Manual selection must not pin routing or duplicate subscriptions. Confirm `/ide ` plus Tab offers `status`.
 
+## Background Ptyxis tab selection on GNOME
+
+1. Open A and B in separate tabs of one Ptyxis window. In inline OMP, manually select B without typing. Send a harmless marker and confirm that only B’s unsubmitted draft changes.
+2. Focus Firefox. Select a browser tab linked to A in Tab Tether, or use the Ptyxis background tab-selection action. Confirm Ptyxis displays A **without moving keyboard focus out of Firefox**. Send a different marker; B must receive it exactly once and A must not receive it.
+3. Manually focus the already displayed A without typing in it. Send a third marker; only A must receive it. Repeat manual tab selection with Tab Tether absent.
+
+Verify editor contents, not just bridge acknowledgments. Distinguish this background-focus case from missing terminal focus reports: both can leave the wrong console selected, but only the first produces a misleading focus-in event.
+
 ## Independent terminal restarts
 
 Use several terminals, including both direct OMP and actual `ompi` launchers; nine terminals exercises the reported workload. Keep HOME, the OMP agent/config directories, and `XDG_RUNTIME_DIR` isolated from personal sessions. The configuration ancestors must not be group/world-writable. Use a short private runtime path: the wrapper's Unix-socket path must fit the platform limit.
