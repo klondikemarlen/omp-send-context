@@ -1,61 +1,157 @@
 #!/usr/bin/env node
-import { mkdirSync } from "node:fs"
-import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs"
+import { homedir, tmpdir } from "node:os"
+import { isAbsolute, join, resolve } from "node:path"
 import { spawnSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
 
 const repositoryRoot = fileURLToPath(new URL("../", import.meta.url))
 const extensionDirectory = join(repositoryRoot, "gnome-shell")
+const extensionUuid = "omp-send-context-gnome@klondikemarlen.github.io"
+const settingsSchema = "org.gnome.shell.extensions.omp-send-context.gschema.xml"
+const archiveFilename = `${extensionUuid}.shell-extension.zip`
 const packageDirectory = join(tmpdir(), `omp-send-context-gnome-${process.getuid()}`)
-const archivePath = join(
-  packageDirectory,
-  "omp-send-context-gnome@klondikemarlen.github.io.shell-extension.zip"
-)
+const archivePath = join(packageDirectory, archiveFilename)
 
-switch (process.argv[2]) {
-  case "archive-path":
-    console.log(archivePath)
-    break
-  case "package":
-    packageGnomeExtension()
-    break
-  case "install":
-    packageGnomeExtension()
-    runCommand("gnome-extensions", ["install", "--force", archivePath])
-    console.log("Installed OMP Send Context. Start a fresh GNOME session before enabling it.")
-    break
-  case "test":
-    testGnomeExtension()
-    break
-  default:
-    console.error("Usage: node bin/gnome <archive-path|package|install|test>")
-    process.exit(2)
+try {
+  switch (process.argv[2]) {
+    case "archive-path":
+      console.log(archivePath)
+      break
+    case "package":
+      console.log(`GNOME candidate ZIP: ${packageGnomeExtension(packageDirectory)}`)
+      break
+    case "install":
+      if (process.argv.length > 4) {
+        throw new Error("Usage: node bin/gnome install [extension.zip]")
+      }
+
+      installGnomeExtension(process.argv[3])
+      break
+    case "test":
+      testGnomeExtension()
+      break
+    default:
+      console.error("Usage: node bin/gnome <archive-path|package|install [extension.zip]|test>")
+      process.exitCode = 2
+  }
+} catch (error) {
+  console.error(error.message)
+  process.exitCode ||= 1
 }
 
-function packageGnomeExtension() {
-  mkdirSync(packageDirectory, { recursive: true })
+function installGnomeExtension(downloadedArchive) {
+  const userDataDirectory = process.env.XDG_DATA_HOME || join(homedir(), ".local", "share")
+  if (!isAbsolute(userDataDirectory)) {
+    throw new Error("XDG_DATA_HOME must be an absolute path.")
+  }
+
+  const systemDataDirectories = (process.env.XDG_DATA_DIRS || "/usr/local/share:/usr/share").split(
+    ":"
+  )
+  const dataDirectories = [userDataDirectory, ...systemDataDirectories.filter(isAbsolute)]
+  refusePendingUpdate(dataDirectories)
+
+  const shellDirectory = join(userDataDirectory, "gnome-shell")
+  const extensionsDirectory = join(shellDirectory, "extensions")
+  const installedExtension = join(extensionsDirectory, extensionUuid)
+  const installedEntry = lstatSync(installedExtension, { throwIfNoEntry: false })
+  if (installedEntry && !installedEntry.isDirectory()) {
+    throw new Error(
+      `Not replacing an existing non-directory extension entry at ${installedExtension}.`
+    )
+  }
+
+  mkdirSync(extensionsDirectory, { recursive: true })
+  const scratchDirectory = mkdtempSync(join(shellDirectory, ".omp-send-context-install-"))
+  try {
+    const zipPath =
+      downloadedArchive === undefined
+        ? packageGnomeExtension(scratchDirectory)
+        : resolve(downloadedArchive)
+    const replacement = join(scratchDirectory, extensionUuid)
+    prepareGnomeExtension(zipPath, replacement)
+
+    refusePendingUpdate(dataDirectories)
+    publishGnomeExtension(replacement, installedExtension, Boolean(installedEntry))
+  } finally {
+    rmSync(scratchDirectory, { recursive: true, force: true })
+  }
+
+  if (installedEntry) {
+    console.log(
+      "Updated OMP Send Context on disk. If it is active, it keeps running until your next GNOME login."
+    )
+  } else {
+    console.log("Installed OMP Send Context. Start a fresh GNOME session before enabling it.")
+  }
+}
+
+function refusePendingUpdate(dataDirectories) {
+  for (const dataDirectory of dataDirectories) {
+    const pendingUpdate = join(dataDirectory, "gnome-shell", "extension-updates", extensionUuid)
+    if (lstatSync(pendingUpdate, { throwIfNoEntry: false })) {
+      throw new Error(
+        `GNOME already has a pending update at ${pendingUpdate}. Let GNOME apply it before retrying this installation.`
+      )
+    }
+  }
+}
+
+function prepareGnomeExtension(zipPath, replacement) {
+  runCommand("python3", ["-I", "-m", "zipfile", "-e", zipPath, replacement])
+
+  const metadata = JSON.parse(readFileSync(join(replacement, "metadata.json"), "utf8"))
+  if (metadata?.uuid !== extensionUuid) {
+    throw new Error(`Expected an OMP Send Context extension archive with UUID ${extensionUuid}.`)
+  }
+  if (!lstatSync(join(replacement, "extension.js"), { throwIfNoEntry: false })?.isFile()) {
+    throw new Error("The OMP Send Context extension archive is missing extension.js.")
+  }
+
+  const schemasDirectory = join(replacement, "schemas")
+  if (!lstatSync(join(schemasDirectory, settingsSchema), { throwIfNoEntry: false })?.isFile()) {
+    throw new Error("The OMP Send Context extension archive is missing its settings schema.")
+  }
+
+  runCommand("glib-compile-schemas", ["--strict", schemasDirectory])
+}
+
+function publishGnomeExtension(replacement, installedExtension, isUpgrade) {
+  // Shell keeps its loaded modules and shortcut registration. Publish the complete tree
+  // for the next login without uninstalling, reloading, or leaving a gap on disk.
+  runCommand("python3", [
+    "-I",
+    join(repositoryRoot, "bin", "gnome-publish.py"),
+    replacement,
+    installedExtension,
+    isUpgrade ? "upgrade" : "install",
+  ])
+}
+
+function packageGnomeExtension(outputDirectory) {
+  mkdirSync(outputDirectory, { recursive: true })
   runCommand(
     "gnome-extensions",
     [
       "pack",
       ".",
-      "--schema=schemas/org.gnome.shell.extensions.omp-send-context.gschema.xml",
+      `--schema=schemas/${settingsSchema}`,
       "--extra-source=bridge.js",
       "--extra-source=context.js",
       "--extra-source=firefox.js",
       "--extra-source=../LICENSE",
-      `--out-dir=${packageDirectory}`,
+      `--out-dir=${outputDirectory}`,
       "--force",
     ],
     { cwd: extensionDirectory }
   )
-  console.log(`GNOME candidate ZIP: ${archivePath}`)
+  return join(outputDirectory, archiveFilename)
 }
 
 function testGnomeExtension() {
   runCommand("npm", ["run", "test:gnome-native"])
-  packageGnomeExtension()
+  console.log(`GNOME candidate ZIP: ${packageGnomeExtension(packageDirectory)}`)
   const archiveEntries = runCommand("unzip", ["-Z1", archivePath], { stdio: "pipe" })
   if (archiveEntries.split("\n").includes("schemas/gschemas.compiled")) {
     console.error("The GNOME archive must not contain schemas/gschemas.compiled.")
@@ -79,14 +175,13 @@ function runCommand(command, argumentsList, options = {}) {
     stdio: "inherit",
     ...options,
   })
-  if (result.error) {
-    console.error(`Unable to run ${command}: ${result.error.message}`)
-    process.exit(1)
-  }
+  if (result.error) throw new Error(`Unable to run ${command}: ${result.error.message}`)
+
   if (result.status !== 0) {
     if (result.stderr) process.stderr.write(result.stderr)
 
-    process.exit(result.status ?? 1)
+    process.exitCode = result.status ?? 1
+    throw new Error(`${command} failed.`)
   }
 
   return result.stdout

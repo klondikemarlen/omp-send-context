@@ -78,6 +78,12 @@ With a harmless, non-sensitive selection freshly made in a focused Ptyxis window
 3. Turn off the option and retry in Firefox. Expect a receiver-unavailable notice and no insertion or clipboard change. With two connected profiles, expect no insertion in either. Focus an unrelated application and verify the shortcut sends nothing.
 4. Verify the ordinary Firefox command and context menu still work without desktop handoff. Do not treat this check, a simulated Shell caller, or a headless activation as evidence of an actual compositor keypress.
 
+## Update continuity
+
+In a disposable desktop session, start with the previous public version **active**, an open OMP prompt, and a working shortcut. Use the project update command without disabling or uninstalling the extension. Verify the same Shell and OMP processes stay alive and one press still inserts exactly one unsubmitted handoff. At the next normal login, distinguish the replacement by its behavior or installed bytes, not just the enabled setting.
+
+For live rebinding, press the old and new chords after changing the preference and again after clearing it. Only the assigned chord should deliver, once. Test the website’s remove-then-install behavior separately: it is not the project updater.
+
 ## Evidence and privacy
 
 Record the checkout revision, candidate ZIP SHA-256, GJS and GNOME Shell versions, OMP version and confirmation that the linked checkout was loaded, extension state, and PASS/FAIL/BLOCKED for the desktop result. If blocked, name the boundary that could not run; do not describe CI or headless success as desktop acceptance.
