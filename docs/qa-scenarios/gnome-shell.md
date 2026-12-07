@@ -77,6 +77,8 @@ With a harmless, non-sensitive selection freshly made in a focused Ptyxis window
 2. In the focused Firefox window, select a harmless source line on a public GitHub PR’s **Files changed** tab. Press the configured **desktop** shortcut once. Expect exactly one unsubmitted Firefox handoff in OMP with the selected code and its line permalink; neither Browser Console nor GitHub search should open. Repeat the Ptyxis check above with the same binding.
 3. Turn off the option and retry in Firefox. Expect a receiver-unavailable notice and no insertion or clipboard change. With two connected profiles, expect no insertion in either. Focus an unrelated application and verify the shortcut sends nothing.
 4. Verify the ordinary Firefox command and context menu still work without desktop handoff. Do not treat this check, a simulated Shell caller, or a headless activation as evidence of an actual compositor keypress.
+5. With the candidate companion and host 1.7.7, switch tabs in the same focused Firefox window after preparation but before the browser receives the commit. Require a not-delivered notice and no insertion. Use a controlled pause in an isolated test to exercise that timing rather than relying on a fast manual tab switch.
+6. Separately, withhold the browser's commit reply after it receives the commit. Require the check-OMP warning, not a definite refusal. Repeat the confirmed-refusal case with the candidate companion and host 1.7.6, and with the previous Firefox-capable companion and host 1.7.7; both mixed-version pairs must keep the uncertainty warning. Confirm no automatic retry in each case. Record the host version and which component versions were paired.
 
 ## Update continuity
 

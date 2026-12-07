@@ -151,8 +151,20 @@ describe(
       assert.equal(clipboardReads, 0)
     })
 
+    test("when Firefox explicitly declines commit, the shortcut reports nothing was sent and does not retry", async () => {
+      // Arrange
+      const action = "commit-declined"
+
+      // Act
+      const { desktopCalls, notifications } = await sendDesktopShortcut(action)
+
+      // Assert
+      assertSingleHandoff(desktopCalls)
+      assert.deepEqual(notifications, ["Firefox declined the handoff. No context was sent."])
+    })
+
     for (const [condition, action] of [
-      ["commit is refused", "commit-refused"],
+      ["an older connector returns false", "commit-refused"],
       ["a D-Bus error interrupts commit", "commit-error"],
       ["commit times out", "commit-timeout"],
     ]) {

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The GNOME companion candidate reports that Firefox context was not delivered when Firefox confirms it declined the handoff, for example after a tab change in the same window. This message requires Firefox native host 1.7.7. If Firefox's reply is lost, or either component is older, the companion still warns you to check OMP when it cannot confirm the outcome. Neither case retries automatically.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
 - Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
