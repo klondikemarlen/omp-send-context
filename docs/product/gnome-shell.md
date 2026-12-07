@@ -29,9 +29,11 @@ For changes submitted after v10, see the [v11 release notes](/CHANGELOG.md#gnome
    gnome-extensions info omp-send-context-gnome@klondikemarlen.github.io
    ```
 
-Use the published ZIP, not `npm run install:gnome`, for a released installation. The repository command builds a local development candidate.
+Use the published ZIP for a released installation. Without a ZIP argument, `npm run install:gnome` builds and installs the current checkout instead.
 
 **Already using the shortcut?** Avoid the website’s **Update** button or an uninstall/reinstall during an active session. On GNOME Shell 50, the [website update handler](https://github.com/GNOME/extensions-web/blob/3ec607f022c4795918d8acf2ce95ea9084fa6375/sweettooth/static/js/extensions.js#L193-L242) can remove the working extension before [Shell refuses to import the replacement](https://github.com/GNOME/gnome-shell/blob/50.1/js/ui/extensionSystem.js#L400-L474). Once that happens the extension cannot restore its own shortcut. Installing another ZIP on disk is not proof of recovery; check the running state with `gnome-extensions info`.
+
+For a store installation, you can leave an active companion alone. When extension updates are enabled, GNOME Shell 50’s [routine background check](https://github.com/GNOME/gnome-shell/blob/50.1/js/ui/extensionSystem.js#L74-L94) downloads available updates for a later session. You do not need to click the website’s **Update** button to trigger that check.
 
 To update from a downloaded release ZIP without interrupting a working session, run this from the project checkout:
 
@@ -39,7 +41,7 @@ To update from a downloaded release ZIP without interrupting a working session, 
 node bin/gnome install /path/to/downloaded.shell-extension.zip
 ```
 
-Keep using the current shortcut. The replacement takes effect at your next normal login; this is not a live code reload. This procedure preserves a working session, not one already in `ERROR`.
+Keep using the current shortcut. The replacement takes effect at your next normal login; this is not a live code reload. If GNOME already has an update pending for this companion, the installer leaves it alone. Neither path repairs a session already in `ERROR`.
 
 ## Configure your shortcut
 
