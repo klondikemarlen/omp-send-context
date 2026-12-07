@@ -31,6 +31,8 @@ Before any GNOME upload is enabled or attempted, show the maintainer:
 
 Only after this explanation, obtain the maintainer's explicit confirmation in the current conversation before any upload. A generic request to publish or release is not approval for a GNOME submission. Restore the uploader pause immediately after the authorized submission.
 
+For every submitted version, add a **GNOME Shell companion vN** entry to the [changelog](/CHANGELOG.md) using the version GNOME assigned. Compare it with the previous public version: explain what users can do differently, required settings or companion versions, and any upgrade limitation. Link the entry from the product guide and link back to the version’s GNOME review; submission is not approval. Publish the notes without repackaging an unchanged extension.
+
 When replacing a pending submission, do not wait for manual withdrawal once the replacement ZIP has passed desktop acceptance and the maintainer has explicitly approved its upload. Read the **earlier version’s review history** to learn why it closed: the `Rejected` label alone does not distinguish automatic supersession from a reviewer’s decision. Check the replacement’s own review record for approval and the [public listing](https://extensions.gnome.org/extension/10625/omp-send-context/) for the version users can install.
 
 For example, the [version 9 review history](https://extensions.gnome.org/review/79304/) shows a withdrawal request followed by “Auto-rejected because of new version 10 was uploaded.” The [submission record](https://github.com/klondikemarlen/omp-send-context/pull/212#issuecomment-7318432421) reported that version 10 was awaiting review and version 8 was still active **at the time of upload**.

@@ -2,11 +2,8 @@
 
 ## Unreleased
 
-- Release the GNOME companion candidate’s shortcut outside Firefox and Ptyxis so editors can use the same key combination.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
 - Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
-- Add an opt-in Firefox handoff to the GNOME companion candidate: the desktop shortcut can request a rich browser selection without sending a key to the page or reading PRIMARY in Firefox.
-- Set or clear the desktop shortcut in the GNOME companion’s preferences. Existing shortcuts are preserved; new installations start unassigned.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
 - Firefox no longer labels an older commit from GitHub’s commit picker as the pull request head. If the diff does not identify the head, the handoff keeps the selected code and location without a head SHA.
 - Find the send shortcut, logging controls, and clipboard feedback in a redesigned Firefox popup that matches OMP Tab Tether.
@@ -24,6 +21,14 @@
 - Use explanatory selection/session names, exercise cancellation and stale failures under GJS, and require native GJS coverage in CI.
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
+
+## GNOME Shell companion v11
+
+[GNOME review and availability](https://extensions.gnome.org/review/79601) · [Previous version: v10](https://extensions.gnome.org/review/79349)
+
+- **Send from Firefox as well as Ptyxis.** In Firefox, the shortcut asks the add-on for the selection and page link instead of reading the desktop selection. Enable **Allow the GNOME shortcut in Firefox** in one Firefox profile. Requires Firefox add-on 1.8.32 or later and native host 1.7.6 or later.
+- **Choose your shortcut in Preferences.** Change or clear it without a terminal command. An upgrade keeps your existing binding; a fresh installation starts unassigned.
+- **Use the same keys in your editor.** The companion claims the shortcut only when Firefox or Ptyxis is focused. In other apps, the keys go to the app as usual.
 
 ## 2.10.2
 

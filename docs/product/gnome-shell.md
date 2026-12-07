@@ -4,6 +4,8 @@ The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10
 
 The published v8 and v10 companions capture only from Ptyxis. Use the Firefox add-on for browser selections and the editor integration for VS Code and Devin.
 
+For changes submitted after v10, see the [v11 release notes](/CHANGELOG.md#gnome-shell-companion-v11) and [GNOME’s review status](https://extensions.gnome.org/review/79601).
+
 ## Install
 
 1. Install the OMP plugin in the same desktop account:
@@ -19,7 +21,7 @@ The published v8 and v10 companions capture only from Ptyxis. Use the Firefox ad
    gnome-extensions install /path/to/downloaded.shell-extension.zip
    ```
 
-4. Log out and back into this desktop account after installation so a fresh GNOME Shell discovers the extension. Installing a replacement ZIP or disabling/re-enabling an extension does not replace code already imported by the running Shell.
+4. A first installation through the website can activate immediately. If Shell has not discovered a manually installed ZIP, it will discover it at your next normal login.
 5. Enable it and inspect the installed version and state:
 
    ```bash
@@ -28,6 +30,16 @@ The published v8 and v10 companions capture only from Ptyxis. Use the Firefox ad
    ```
 
 Use the published ZIP, not `npm run install:gnome`, for a released installation. The repository command builds a local development candidate.
+
+**Already using the shortcut?** Avoid the website’s **Update** button or an uninstall/reinstall during an active session. On GNOME Shell 50, the [website update handler](https://github.com/GNOME/extensions-web/blob/3ec607f022c4795918d8acf2ce95ea9084fa6375/sweettooth/static/js/extensions.js#L193-L242) can remove the working extension before [Shell refuses to import the replacement](https://github.com/GNOME/gnome-shell/blob/50.1/js/ui/extensionSystem.js#L400-L474). Once that happens the extension cannot restore its own shortcut. Installing another ZIP on disk is not proof of recovery; check the running state with `gnome-extensions info`.
+
+To update from a downloaded release ZIP without interrupting a working session, run this from the project checkout:
+
+```bash
+node bin/gnome install /path/to/downloaded.shell-extension.zip
+```
+
+Keep using the current shortcut. The replacement takes effect at your next normal login; this is not a live code reload. This procedure preserves a working session, not one already in `ERROR`.
 
 ## Configure your shortcut
 
