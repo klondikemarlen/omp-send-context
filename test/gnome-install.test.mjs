@@ -9,10 +9,9 @@ import { fileURLToPath } from "node:url"
 const installer = fileURLToPath(import.meta.resolve("#root/bin/gnome"))
 const extensionUuid = "omp-send-context-gnome@klondikemarlen.github.io"
 const schemaFile = "org.gnome.shell.extensions.omp-send-context.gschema.xml"
-const productionSchema = readFileSync(
-  new URL(import.meta.resolve(`#root/gnome-shell/schemas/${schemaFile}`)),
-  "utf8"
-)
+const schemaPath = fileURLToPath(import.meta.resolve(`#root/gnome-shell/schemas/${schemaFile}`))
+const productionSchema = readFileSync(schemaPath, "utf8")
+
 // Resolve the interpreter before isolating HOME: version-manager shims depend on it.
 const python = spawnSync("python3", ["-I", "-c", "import sys; print(sys.executable)"], {
   encoding: "utf8",
@@ -29,13 +28,15 @@ function createInstallEnvironment(t) {
   const data = join(home, "data")
   const systemData = join(home, "system-data")
   const extension = join(data, "gnome-shell", "extensions", extensionUuid)
+  const interpreterPath = [dirname(python), process.env.PATH].join(delimiter)
+  const disconnectedBus = `unix:path=${join(home, "no-bus")}`
   const env = {
     ...process.env,
     HOME: home,
-    PATH: [dirname(python), process.env.PATH].join(delimiter),
+    PATH: interpreterPath,
     XDG_DATA_HOME: data,
     XDG_DATA_DIRS: systemData,
-    DBUS_SESSION_BUS_ADDRESS: `unix:path=${join(home, "no-bus")}`,
+    DBUS_SESSION_BUS_ADDRESS: disconnectedBus,
   }
 
   return { home, extension, systemData, env }
@@ -166,9 +167,11 @@ describe("local GNOME ZIP installation", { skip: !canInstall }, () => {
     )
   })
 
+  const canPackageCheckout = spawnSync("gnome-extensions", ["version"]).status === 0
+
   test(
     "when installing without a ZIP argument, the checkout is packaged and installed",
-    { skip: spawnSync("gnome-extensions", ["version"]).status !== 0 },
+    { skip: !canPackageCheckout },
     (t) => {
       // Arrange
       const install = createInstallEnvironment(t)
