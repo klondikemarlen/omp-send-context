@@ -2,7 +2,6 @@
 
 ## Unreleased
 
-- The GNOME companion candidate reports that Firefox context was not delivered when Firefox confirms it declined the handoff, for example after a tab change in the same window. This message requires Firefox native host 1.7.7. If Firefox's reply is lost, or either component is older, the companion still warns you to check OMP when it cannot confirm the outcome. Neither case retries automatically.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
 - Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
@@ -22,6 +21,14 @@
 - Use explanatory selection/session names, exercise cancellation and stale failures under GJS, and require native GJS coverage in CI.
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
+
+## GNOME Shell companion v12
+
+[Submitted December 7, 2026](https://extensions.gnome.org/review/79604/) · [Previous public version: v10](https://extensions.gnome.org/review/79349)
+
+- **One shortcut for Firefox and Ptyxis.** Compared with v10, v12 includes the [Firefox opt-in and shortcut preferences introduced in v11](#gnome-shell-companion-v11). Existing bindings are preserved; fresh installs start unassigned.
+- **Know whether to try again.** With native host 1.7.7 or later, if Firefox declines before sending (for example, because you switched tabs), the companion says nothing was sent. If the reply is lost or the host cannot distinguish those outcomes, check OMP before trying again. The companion never retries the handoff automatically.
+- **Keep a working session open.** Follow the [GNOME update instructions](/docs/product/gnome-shell.md#install) rather than uninstalling the active extension. A staged update takes effect at your next normal login.
 
 ## GNOME Shell companion v11
 
