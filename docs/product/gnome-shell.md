@@ -41,7 +41,7 @@ To update from a downloaded release ZIP without interrupting a working session, 
 node bin/gnome install /path/to/downloaded.shell-extension.zip
 ```
 
-Keep using the current shortcut. The replacement takes effect at your next normal login; this is not a live code reload. If GNOME already has an update pending for this companion, the installer leaves it alone. Neither path repairs a session already in `ERROR`.
+Keep using the current shortcut. At your next normal login, Shell loads the files on disk; it does not reload them in the running session. If a GNOME update is already pending for this companion, the project installer leaves it alone. If GNOME queues a store update afterward, [Shell applies that update before loading extensions](https://github.com/GNOME/gnome-shell/blob/50.1/js/ui/extensionSystem.js#L654-L679), so you may get the store version instead of the local ZIP. Neither path repairs a session already in `ERROR`.
 
 ## Configure your shortcut
 
