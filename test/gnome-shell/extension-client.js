@@ -173,6 +173,12 @@ async function runDesktopShortcut(action) {
       if (action === "overlapping-press" && !alreadyPressedAgain) {
         alreadyPressedAgain = true
         overlappingPresses.push(keybindingCallback())
+      } else if (action === "commit-declined") {
+        invocation.return_dbus_error(
+          "io.github.klondikemarlen.OmpSendContext.Firefox.Declined",
+          "Not sent"
+        )
+        return
       } else if (action === "commit-error" || action === "lose-focus-during-commit") {
         if (action === "lose-focus-during-commit") {
           changeFocus(null)

@@ -12,6 +12,7 @@ from gi.repository import Gio, GLib
 
 
 INTERFACE = "io.github.klondikemarlen.OmpSendContext.Firefox"
+DECLINED_ERROR = f"{INTERFACE}.Declined"
 OBJECT_PATH = "/io/github/klondikemarlen/OmpSendContext/Firefox"
 SHELL_NAME = "org.gnome.Shell"
 BUS_DAEMON = "org.freedesktop.DBus"
@@ -192,15 +193,20 @@ class DesktopConnector:
 
         if pending.reply_type == "prepared" and reply["ok"]:
             self.prepared = (pending.sender, pending.request_id)
-        self.finish_request(reply["ok"])
+
+        invocation = self.take_pending_invocation()
+        if pending.reply_type == "committed" and not reply["ok"]:
+            invocation.return_dbus_error(DECLINED_ERROR, "Firefox declined before delivery.")
+        else:
+            respond(invocation, reply["ok"])
         return GLib.SOURCE_CONTINUE
 
-    def finish_request(self, ok):
+    def take_pending_invocation(self):
         pending = self.pending
         self.pending = None
         if pending.timeout_source is not None:
             GLib.source_remove(pending.timeout_source)
-        respond(pending.invocation, ok)
+        return pending.invocation
 
     def on_timeout(self):
         self.pending.timeout_source = None
@@ -208,7 +214,8 @@ class DesktopConnector:
 
     def stop(self, *, exit_code=0):
         if self.pending:
-            self.finish_request(False)
+            # Without a matching browser reply, Commit's delivery result is unknown.
+            respond(self.take_pending_invocation(), False)
         self.exit_code = exit_code
         self.loop.quit()
         return GLib.SOURCE_REMOVE

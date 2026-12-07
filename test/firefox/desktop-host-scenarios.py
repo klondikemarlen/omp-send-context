@@ -110,6 +110,7 @@ class DesktopHostScenarios(unittest.TestCase):
 
     def assert_host_exited(self, code):
         self.assertEqual(self.host.wait(timeout=1), code)
+        self.assertEqual(self.host.stdout.read(), b"", "The native request was retried.")
         self.assertFalse(self.name_is_owned())
 
     def test_only_current_shell_owner_may_call_and_only_preparing_owner_may_commit(self):
@@ -152,7 +153,7 @@ class DesktopHostScenarios(unittest.TestCase):
         self.assertFalse(self.call_host(self.shell, "Prepare", identifier))
         self.assert_no_browser_message()
 
-    def test_browser_declines_propagate_without_replay(self):
+    def test_browser_declines_prepare_with_false_without_replay(self):
         declined_capture = request_id()
         prepared = self.begin("Prepare", declined_capture)
         self.reply("prepared", declined_capture, False)
@@ -160,17 +161,24 @@ class DesktopHostScenarios(unittest.TestCase):
         self.assertFalse(self.call_host(self.shell, "Commit", declined_capture))
         self.assert_no_browser_message()
 
+    def test_matching_browser_refusal_returns_declined_error_without_replay(self):
         declined_delivery = request_id()
         prepared = self.begin("Prepare", declined_delivery)
         self.reply("prepared", declined_delivery, True)
         self.assertTrue(prepared.result(timeout=1))
         committed = self.begin("Commit", declined_delivery)
         self.reply("committed", declined_delivery, False)
-        self.assertFalse(committed.result(timeout=1))
+        with self.assertRaises(GLib.Error) as raised:
+            committed.result(timeout=1)
+        self.assertEqual(
+            Gio.DBusError.get_remote_error(raised.exception),
+            "io.github.klondikemarlen.OmpSendContext.Firefox.Declined",
+        )
         self.assertFalse(self.call_host(self.shell, "Commit", declined_delivery))
+        self.assertFalse(self.call_host(self.shell, "Prepare", declined_delivery))
         self.assert_no_browser_message()
 
-    def test_unanswered_commit_times_out_and_unregisters_the_connector(self):
+    def test_commit_without_matching_boolean_reply_times_out_without_retry(self):
         identifier = request_id()
         prepared = self.begin("Prepare", identifier)
         self.reply("prepared", identifier, True)
@@ -178,17 +186,23 @@ class DesktopHostScenarios(unittest.TestCase):
 
         started = time.monotonic()
         pending = self.begin("Commit", identifier)
-        self.reply("committed", request_id(), True)
+        self.reply("committed", request_id(), False)
+        self.reply("prepared", identifier, False)
+        self.reply("committed", identifier, 0)
         self.assertFalse(pending.result(timeout=3))
         self.assertGreaterEqual(time.monotonic() - started, 1.8)
         self.assert_host_exited(1)
 
-    def test_eof_mid_frame_fails_pending_prepare_and_unregisters_the_connector(self):
+    def test_eof_mid_commit_reply_leaves_delivery_unknown_without_retry(self):
         identifier = request_id()
         prepared = self.begin("Prepare", identifier)
-        self.host.stdin.write(frame({"type": "prepared", "id": identifier, "ok": True})[:9])
+        self.reply("prepared", identifier, True)
+        self.assertTrue(prepared.result(timeout=1))
+
+        committed = self.begin("Commit", identifier)
+        self.host.stdin.write(frame({"type": "committed", "id": identifier, "ok": False})[:9])
         self.host.stdin.close()
-        self.assertFalse(prepared.result(timeout=1))
+        self.assertFalse(committed.result(timeout=1))
         self.assert_host_exited(0)
 
     def test_oversized_frame_fails_pending_prepare_and_unregisters_the_connector(self):

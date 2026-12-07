@@ -60,11 +60,19 @@ export async function handoffFirefoxContext({ isCurrent, cancellable }) {
     throw new Error("The Firefox desktop connection changed before context could be sent.")
   }
 
-  // A missing reply cannot establish whether Firefox started delivery. Never retry.
-  const accepted = await callFirefox("Commit").catch(() => false)
-  if (!accepted) {
-    throw new Error("Could not confirm Firefox delivery. Check OMP before trying again.")
+  try {
+    if (await callFirefox("Commit")) return
+  } catch (error) {
+    if (
+      error instanceof GLib.Error &&
+      Gio.DBusError.get_remote_error(error) === `${FIREFOX_INTERFACE}.Declined`
+    ) {
+      throw new Error("Firefox declined the handoff. No context was sent.")
+    }
   }
+
+  // Older connectors also return false on a lost reply. Never retry an uncertain send.
+  throw new Error("Could not confirm Firefox delivery. Check OMP before trying again.")
 }
 
 async function findFirefoxConnection(call) {
