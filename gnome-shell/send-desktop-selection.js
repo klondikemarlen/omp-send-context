@@ -38,7 +38,10 @@ export async function sendDesktopSelection({
   try {
     await bridge.send(bridgeState, envelope)
   } catch {
-    return refuseSelection(isSessionCurrent, "bridge-send-failed")
+    if (isSessionCurrent()) {
+      console.error("OMP Send Context: desktop handoff unconfirmed (bridge-send-failed)")
+    }
+    return false
   }
 
   return isCurrent()

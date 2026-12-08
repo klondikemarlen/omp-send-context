@@ -27,9 +27,11 @@ const StateType = {
 }
 const Role = {
   DIALOG: "dialog",
+  DOCUMENT_TEXT: "document text",
   FRAME: "frame",
   MENU: "menu",
   MENU_BAR: "menu bar",
+  PARAGRAPH: "paragraph",
   PASSWORD_TEXT: "password text",
   WINDOW: "window",
 }
@@ -66,11 +68,16 @@ function accessible({
 }
 
 class SelectionText {
-  constructor({ text, ranges, onRead }) {
+  constructor({ text, ranges, onCaretRead, onRead }) {
     this.text = text
     this.ranges = ranges
+    this.onCaretRead = onCaretRead
     this.onRead = onRead
     this.reads = 0
+  }
+
+  get_caret_offset() {
+    return this.onCaretRead?.() ?? -1
   }
 
   get_n_selections() {
@@ -90,8 +97,8 @@ class SelectionText {
   }
 }
 
-function selectedText({ text, ranges, onRead, nodeOptions }) {
-  const textInterface = new SelectionText({ text, ranges, onRead })
+function selectedText({ text, ranges, onCaretRead, onRead, nodeOptions }) {
+  const textInterface = new SelectionText({ text, ranges, onCaretRead, onRead })
   return accessible({
     role: "text",
     states: [StateType.FOCUSED],
@@ -141,7 +148,7 @@ function captureSelection(children) {
   return result
 }
 
-test("when Writer exposes a focused managed paragraph beside large closed menus, only the selected range is returned", () => {
+test("when a caret query exposes Writer paragraph focus beside large closed menus, only the selected range is returned", () => {
   // Arrange
   const closedMenu = accessible({
     role: Role.MENU,
@@ -155,14 +162,17 @@ test("when Writer exposes a focused managed paragraph beside large closed menus,
   const paragraph = selectedText({
     text: "ALPHA capture selected OMEGA",
     ranges: [[6, 22]],
+    onCaretRead() {
+      paragraph.liveStates = [StateType.FOCUSED]
+      return 22
+    },
     nodeOptions: {
-      role: "paragraph",
+      role: Role.PARAGRAPH,
       states: [],
-      liveStates: [StateType.FOCUSED],
     },
   })
   const document = accessible({
-    role: "document text",
+    role: Role.DOCUMENT_TEXT,
     states: [StateType.MANAGES_DESCENDANTS],
     children: [paragraph],
   })
@@ -172,6 +182,34 @@ test("when Writer exposes a focused managed paragraph beside large closed menus,
 
   // Assert
   assert.deepEqual(result, { text: "capture selected" })
+})
+
+test("when Writer advertises the identical accessibility branch twice, one selected range is returned", () => {
+  // Arrange
+  const paragraph = selectedText({ text: "prefix selected suffix", ranges: [[7, 15]] })
+  const documentChrome = Array.from({ length: 250 }, () => accessible({ role: "label" }))
+  const contentPanel = accessible({
+    role: "panel",
+    children: [paragraph, ...documentChrome],
+  })
+
+  // Act
+  const result = captureSelection([contentPanel, contentPanel])
+
+  // Assert
+  assert.deepEqual(result, { text: "selected" })
+})
+
+test("when repeated accessibility links exceed the search budget, identical nodes do not bypass the limit", () => {
+  // Arrange
+  const paragraph = selectedText({ text: "private", ranges: [[0, 7]] })
+  const repeatedLinks = Array(499).fill(paragraph)
+
+  // Act
+  const result = captureSelection(repeatedLinks)
+
+  // Assert
+  assert.deepEqual(result, { reason: "search-limit" })
 })
 
 test("when a menu opens during capture and the paragraph still claims focus, the selected text is refused", () => {
@@ -212,16 +250,22 @@ test("when eligible content exceeds the search budget, an earlier candidate is n
   assert.deepEqual(result, { reason: "search-limit" })
 })
 
-test("when a selected paragraph is not focused, the worker returns no text", () => {
+test("when an unfocused Writer paragraph retains a caret and selection, the worker returns no text", () => {
   // Arrange
   const paragraph = selectedText({
     text: "private",
     ranges: [[0, 7]],
-    nodeOptions: { states: [] },
+    onCaretRead: () => 7,
+    nodeOptions: { role: Role.PARAGRAPH, states: [] },
+  })
+  const document = accessible({
+    role: Role.DOCUMENT_TEXT,
+    states: [StateType.MANAGES_DESCENDANTS],
+    children: [paragraph],
   })
 
   // Act
-  const result = captureSelection([paragraph])
+  const result = captureSelection([document])
 
   // Assert
   assert.deepEqual(result, { reason: "focused-text-not-found" })
