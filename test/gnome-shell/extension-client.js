@@ -105,9 +105,9 @@ const ExtensionClass = createExtension(
   isFirefoxApplication
 )
 const extension = new ExtensionClass()
+extension.enable()
 
 try {
-  extension.enable()
   if (browserWindow) {
     await runDesktopShortcut(action)
   } else {

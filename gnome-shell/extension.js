@@ -18,47 +18,50 @@ export default class OmpSendContextExtension extends Extension {
       settings: this.getSettings(),
       bridge: new OmpBridgeClient(),
       cancellable: new Gio.Cancellable(),
-      focusGeneration: 0,
-      shortcutCallback: null,
+      captureGeneration: 0,
+      releaseShortcut: null,
       isSending: false,
     }
 
     captureSession.focusChangedId = global.display.connect("notify::focus-window", () => {
-      captureSession.focusGeneration += 1
-      this.#syncShortcut(captureSession)
+      captureSession.captureGeneration += 1
+      this.#updateShortcutForFocus(captureSession)
     })
     captureSession.sessionModeChangedId = Main.sessionMode.connect("updated", () => {
       if (!isDesktopUnlocked()) {
-        captureSession.focusGeneration += 1
+        captureSession.captureGeneration += 1
       }
-      this.#syncShortcut(captureSession)
+      this.#updateShortcutForFocus(captureSession)
     })
 
     this.captureSession = captureSession
-    this.#syncShortcut(captureSession)
+    this.#updateShortcutForFocus(captureSession)
   }
 
   disable() {
     const captureSession = this.captureSession
-    if (!captureSession) return
 
     this.captureSession = null
-    this.#removeShortcut(captureSession)
+    captureSession.releaseShortcut?.()
     global.display.disconnect(captureSession.focusChangedId)
     Main.sessionMode.disconnect(captureSession.sessionModeChangedId)
     captureSession.cancellable.cancel()
     captureSession.bridge.close()
   }
 
-  #syncShortcut(captureSession) {
+  #updateShortcutForFocus(captureSession) {
     if (!isDesktopUnlocked() || !getSupportedWindowApplication(global.display.focus_window)) {
-      this.#removeShortcut(captureSession)
+      captureSession.releaseShortcut?.()
       return
     }
-    if (captureSession.shortcutCallback) return
+    if (captureSession.releaseShortcut) return
 
+    const releaseShortcut = () => {
+      captureSession.releaseShortcut = null
+      Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
+    }
     const onShortcut = () => {
-      if (captureSession.shortcutCallback !== onShortcut) return
+      if (captureSession.releaseShortcut !== releaseShortcut) return
 
       return this.sendFocusedContext(captureSession)
     }
@@ -71,16 +74,11 @@ export default class OmpSendContextExtension extends Extension {
       Shell.ActionMode.NORMAL,
       onShortcut
     )
-    if (action !== Meta.KeyBindingAction.NONE) {
-      captureSession.shortcutCallback = onShortcut
-    }
-  }
 
-  #removeShortcut(captureSession) {
-    if (!captureSession.shortcutCallback) return
+    // Mutter warns if asked to remove a binding that isn't registered.
+    if (action === Meta.KeyBindingAction.NONE) return
 
-    captureSession.shortcutCallback = null
-    Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
+    captureSession.releaseShortcut = releaseShortcut
   }
 
   async sendFocusedContext(captureSession) {
@@ -96,10 +94,10 @@ export default class OmpSendContextExtension extends Extension {
     const application = getSupportedWindowApplication(sourceWindow)
     if (!application) return
 
-    const { focusGeneration } = captureSession
+    const { captureGeneration } = captureSession
     const isCurrent = () =>
       this.captureSession === captureSession &&
-      captureSession.focusGeneration === focusGeneration &&
+      captureSession.captureGeneration === captureGeneration &&
       global.display.focus_window === sourceWindow &&
       isDesktopUnlocked()
 
@@ -115,10 +113,10 @@ export default class OmpSendContextExtension extends Extension {
         await handoffFirefoxContext({ isCurrent, cancellable: captureSession.cancellable })
       }
     } catch (error) {
-      if (isCurrent()) {
-        console.error(`${EXTENSION_NAME}: ${error.message}`)
-        Main.notify(EXTENSION_NAME, error.message)
-      }
+      if (!isCurrent()) return
+
+      console.error(`${EXTENSION_NAME}: ${error.message}`)
+      Main.notify(EXTENSION_NAME, error.message)
     } finally {
       captureSession.isSending = false
     }
@@ -156,25 +154,19 @@ function isDesktopUnlocked() {
 }
 
 function getSupportedWindowApplication(window) {
-  if (!window) {
-    return null
-  }
+  if (!window) return null
 
   const gtkApplication = window.get_gtk_application_id()
   const wmClass = window.get_wm_class()
   const application = gtkApplication || wmClass
-  if (isPtyxisApplication(application)) {
-    return application
-  }
-  if (isFirefoxApplication(gtkApplication)) {
-    return gtkApplication
-  }
-  if (isFirefoxApplication(wmClass)) {
-    return wmClass
-  }
+  if (isPtyxisApplication(application)) return application
+  if (isFirefoxApplication(gtkApplication)) return gtkApplication
+  if (isFirefoxApplication(wmClass)) return wmClass
 
   const trackedApplication = Shell.WindowTracker.get_default().get_window_app(window)?.get_id()
-  return isFirefoxApplication(trackedApplication) ? trackedApplication : null
+  if (!isFirefoxApplication(trackedApplication)) return null
+
+  return trackedApplication
 }
 
 function getPrimarySelectionText() {

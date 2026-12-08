@@ -22,13 +22,15 @@ export class OmpBridgeClient {
 
   async readState() {
     const path = GLib.build_filenamev([GLib.get_home_dir(), ...STATE_FILE])
-    let contents
+    let loadedFile
     try {
-      ;[contents] = await Gio.File.new_for_path(path).load_contents_async(null)
+      const stateFile = Gio.File.new_for_path(path)
+      loadedFile = await stateFile.load_contents_async(null)
     } catch {
       throw new Error("No active OMP session was found.")
     }
 
+    const [contents] = loadedFile
     return parseBridgeState(contents)
   }
 
@@ -51,21 +53,28 @@ export class OmpBridgeClient {
 }
 
 function parseBridgeState(contents) {
+  let state
+  let endpoint
   try {
-    const state = JSON.parse(new TextDecoder().decode(contents))
-    const endpoint = GLib.Uri.parse(state.endpoint, GLib.UriFlags.NONE)
-    const port = endpoint.get_port()
-    if (
-      endpoint.get_scheme() !== "http" ||
-      endpoint.get_host() !== HOST ||
-      port < 0 ||
-      typeof state.token !== "string" ||
-      !state.token
-    ) {
-      throw new Error("The active OMP session state is invalid.")
-    }
-    return { endpoint: `http://${HOST}:${port}`, token: state.token }
+    state = JSON.parse(new TextDecoder().decode(contents))
+    endpoint = GLib.Uri.parse(state.endpoint, GLib.UriFlags.NONE)
   } catch {
     throw new Error("The active OMP session state is invalid.")
+  }
+
+  const port = endpoint.get_port()
+  if (
+    endpoint.get_scheme() !== "http" ||
+    endpoint.get_host() !== HOST ||
+    port < 0 ||
+    typeof state.token !== "string" ||
+    !state.token
+  ) {
+    throw new Error("The active OMP session state is invalid.")
+  }
+
+  return {
+    endpoint: `http://${HOST}:${port}`,
+    token: state.token,
   }
 }

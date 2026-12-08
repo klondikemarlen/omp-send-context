@@ -24,7 +24,7 @@
 
 ## GNOME Shell companion v13
 
-[Submitted December 7, 2026](https://extensions.gnome.org/review/79605/) · [Previous public version: v10](https://extensions.gnome.org/review/79349)
+[Rejected December 8, 2026](https://extensions.gnome.org/review/79605/) · [Public version: v10](https://extensions.gnome.org/review/79349)
 
 - Leave Preferences open while changing the shortcut in another settings client. The displayed binding and **Clear** button now update without reopening the window.
 - Compared with v10, v13 also includes the [Firefox handoff, setup requirements and staged update instructions from v12](#gnome-shell-companion-v12). No new binding is required.
