@@ -42,16 +42,17 @@ function buildEnvelope(
   const boundedSelectionText = boundSelection(selectionText, truncated)
   const sanitizedApplicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
+  const prompt = formatPrompt({
+    selectionText: boundedSelectionText,
+    application: sanitizedApplicationName,
+    windowTitle: sanitizedWindowTitle,
+    heading,
+  })
 
   return {
     version: 1,
     source,
-    prompt: formatPrompt({
-      selectionText: boundedSelectionText,
-      application: sanitizedApplicationName,
-      windowTitle: sanitizedWindowTitle,
-      heading,
-    }),
+    prompt,
     metadata: {
       application: sanitizedApplicationName,
       title: sanitizedWindowTitle,

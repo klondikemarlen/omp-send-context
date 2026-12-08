@@ -210,6 +210,15 @@ test("when a GNOME desktop envelope is posted, the bridge delivers its prompt", 
     await runtime.start()
     await runtime.claim({ force: true })
     const { endpoint, token, instanceId } = await resolveBridgeState(fixture.stateFile)
+    const body = JSON.stringify({
+      version: 1,
+      source: "gnome",
+      prompt: "selected document text",
+      metadata: {
+        application: "org.example.Editor.desktop",
+        title: "Project document",
+      },
+    })
 
     // Act
     const response = await fetch(`${endpoint}/context`, {
@@ -219,15 +228,7 @@ test("when a GNOME desktop envelope is posted, the bridge delivers its prompt", 
         Authorization: `Bearer ${token}`,
         "X-OMP-Instance-Id": instanceId,
       },
-      body: JSON.stringify({
-        version: 1,
-        source: "gnome",
-        prompt: "selected document text",
-        metadata: {
-          application: "org.example.Editor.desktop",
-          title: "Project document",
-        },
-      }),
+      body,
     })
 
     // Assert
