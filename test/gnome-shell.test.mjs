@@ -79,6 +79,17 @@ test("when checking known Ptyxis app and desktop IDs, they are recognized", () =
   assert.deepEqual(recognized, ptyxisApplications)
 })
 
+test("when GNOME Terminal is focused, it is not classified as Ptyxis", () => {
+  // Arrange
+  const application = "org.gnome.Terminal"
+
+  // Act
+  const isPtyxis = isPtyxisApplication(application)
+
+  // Assert
+  assert.equal(isPtyxis, false)
+})
+
 test("when an unrelated desktop ID contains Ptyxis, it is not treated as a terminal", () => {
   // Arrange
   const application = "org.example.PtyxisEditor.desktop"

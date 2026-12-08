@@ -50,8 +50,10 @@ async function runDelivery({ directory, launchesPath }, scenario = "normal") {
     timeout: 5000,
   })
   const launches = await readFile(launchesPath)
+  const delivery = JSON.parse(stdout)
+
   return {
-    ...JSON.parse(stdout),
+    ...delivery,
     workerLaunches: launches.length,
     stderr,
   }
