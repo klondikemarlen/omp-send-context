@@ -24,14 +24,19 @@ export default class OmpSendContextPreferences extends ExtensionPreferences {
 
     function saveShortcut(shortcuts) {
       settings.set_strv(DESKTOP_SHORTCUT, shortcuts)
-      refreshShortcut()
     }
 
     changeButton.connect("clicked", () =>
       recordShortcut(window, (shortcut) => saveShortcut([shortcut]))
     )
     clearButton.connect("clicked", () => saveShortcut([]))
-    refreshShortcut()
+
+    let shortcutChangedId
+    row.connect("map", () => {
+      shortcutChangedId = settings.connect(`changed::${DESKTOP_SHORTCUT}`, refreshShortcut)
+      refreshShortcut()
+    })
+    row.connect("unmap", () => settings.disconnect(shortcutChangedId))
 
     row.add_suffix(changeButton)
     row.add_suffix(clearButton)
