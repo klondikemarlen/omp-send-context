@@ -3,6 +3,7 @@ import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
 import { createEnvelope, isPtyxisApplication } from "#root/gnome-shell/context.js"
+import { sendDesktopSelection } from "#root/gnome-shell/send-desktop-selection.js"
 
 const [bridgeSource, extensionSource] = await Promise.all([
   readFile(new URL(import.meta.resolve("#root/gnome-shell/bridge.js")), "utf8"),
@@ -42,6 +43,14 @@ const firefoxWindow = {
 const editorWindow = {
   get_gtk_application_id: () => "com.visualstudio.code",
   get_wm_class: () => "Code",
+  desktopApp: { get_id: () => "code.desktop" },
+}
+const textEditorWindow = {
+  get_gtk_application_id: () => "org.gnome.TextEditor",
+  get_wm_class: () => "gnome-text-editor",
+  get_pid: () => 123,
+  get_title: () => "Draft",
+  desktopApp: { get_id: () => "org.gnome.TextEditor.desktop" },
 }
 
 function createSignals() {
@@ -61,7 +70,7 @@ function createSignals() {
   }
 }
 
-function createExtensionHarness(t) {
+function createExtensionHarness(t, { canRegisterShortcut = true, captureSelection } = {}) {
   // Arrange
   const notifications = []
   const messages = []
@@ -175,6 +184,8 @@ function createExtensionHarness(t) {
     wm: {
       addKeybinding: (name, settings, _flags, _modes, callback) => {
         assert.equal(binding, null, "GNOME must not register a duplicate binding")
+        if (!canRegisterShortcut) return Meta.KeyBindingAction.NONE
+
         binding = { name, settings, callback }
         return 1
       },
@@ -205,9 +216,13 @@ function createExtensionHarness(t) {
     () => assert.fail("Ptyxis must not dispatch to Firefox"),
     (applicationId) => applicationId === "firefox",
     class {
+      capture(pid, title) {
+        return captureSelection(pid, title)
+      }
+
       close() {}
     },
-    () => assert.fail("Excluded applications must never reach accessibility capture")
+    sendDesktopSelection
   )
   const extension = new ExtensionClass()
   let isEnabled = false
@@ -403,6 +418,19 @@ test("when the extension is disabled while Ptyxis holds the shortcut, it release
   assert.equal(harness.shortcut, undefined)
 })
 
+test("when Mutter rejects registration, disabling does not remove an unregistered binding", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t, { canRegisterShortcut: false })
+  harness.enable()
+
+  // Act
+  harness.setFocus(null)
+  harness.disable()
+
+  // Assert
+  assert.equal(harness.shortcut, undefined)
+})
+
 test("when settings change or clear, only the latest configured shortcut sends", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
@@ -474,7 +502,7 @@ test("when a removed callback arrives after focus returns, only the current bind
 test("when the blocklist changes during a Ptyxis capture, the pending selection still sends", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
   harness.replyToClipboard = false
   const pending = harness.shortcut()
 
@@ -491,15 +519,10 @@ test("when the blocklist changes during a Ptyxis capture, the pending selection 
 
 test("when the focused desktop application is blocked, its shortcut is released immediately", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.setFocus({
-    get_gtk_application_id: () => "org.gnome.TextEditor",
-    get_wm_class: () => "gnome-text-editor",
-    desktopApp: {
-      get_id: () => "org.gnome.TextEditor.desktop",
-    },
-  })
-  harness.extension.enable()
+  const captureSelection = t.mock.fn()
+  const harness = createExtensionHarness(t, { captureSelection })
+  harness.setFocus(textEditorWindow)
+  harness.enable()
   const previousShortcut = harness.shortcut
 
   // Act
@@ -508,6 +531,38 @@ test("when the focused desktop application is blocked, its shortcut is released 
 
   // Assert
   assert.equal(harness.shortcut, undefined)
+  assert.equal(captureSelection.mock.callCount(), 0)
   assert.deepEqual(harness.messages, [])
   assert.deepEqual(harness.notifications, [])
+})
+
+test("when a desktop selection arrives after re-enable, only the new session sends", async (t) => {
+  // Arrange
+  let completeCapture
+  const selection = new Promise((resolve) => {
+    completeCapture = resolve
+  })
+  const harness = createExtensionHarness(t, { captureSelection: () => selection })
+  harness.setFocus(textEditorWindow)
+  harness.enable()
+  const staleCapture = harness.shortcut()
+
+  // Act
+  harness.disable()
+  harness.enable()
+  completeCapture({ text: "selected draft text", truncated: false })
+  await staleCapture
+  const staleMessages = harness.messages.length
+  const staleNotifications = harness.notifications.length
+  await harness.shortcut()
+
+  // Assert
+  assert.equal(staleMessages, 0)
+  assert.equal(staleNotifications, 0)
+  assert.equal(harness.messages.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.equal(envelope.source, "gnome")
+  assert.equal(envelope.metadata.application, "org.gnome.TextEditor.desktop")
+  assert.match(envelope.prompt, /selected draft text/)
+  assert.deepEqual(harness.notifications, ["Context sent to OMP."])
 })

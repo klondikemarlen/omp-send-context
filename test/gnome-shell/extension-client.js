@@ -49,7 +49,7 @@ const Shell = {
   ActionMode: { NORMAL: 1 },
   WindowTracker: {
     get_default: () => ({
-      get_window_app: () => ({ get_id: () => browserWindow?.desktopId }),
+      get_window_app: (window) => window.desktopApp,
     }),
   },
 }
@@ -105,6 +105,8 @@ const shellGlobal = {
     focus_window: {
       get_gtk_application_id: () => (browserWindow ? browserWindow.gtkId : "org.gnome.Ptyxis"),
       get_wm_class: () => browserWindow?.wmClass,
+      get_pid: () => 0,
+      desktopApp: { get_id: () => browserWindow?.desktopId },
       get_title: () => "Project terminal",
     },
   },

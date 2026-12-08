@@ -22,8 +22,10 @@ export default class OmpSendContextExtension extends Extension {
   }
 
   disable() {
-    this.session?.close()
+    const { session } = this
+
     this.session = null
+    session.close()
   }
 }
 
@@ -33,28 +35,32 @@ class ShortcutSession {
     this.selection = new SelectionCapture(extensionPath)
     this.bridge = new OmpBridgeClient()
     this.cancellable = new Gio.Cancellable()
-    this.focusGeneration = 0
+    this.captureGeneration = 0
+    this.releaseShortcut = null
     this.isSending = false
     this.closed = false
   }
 
   start() {
-    const refresh = () => {
-      this.focusGeneration += 1
-      this.syncShortcut()
-    }
-
-    this.focusChangedId = global.display.connect("notify::focus-window", refresh)
-    this.sessionModeChangedId = Main.sessionMode.connect("updated", refresh)
+    this.focusChangedId = global.display.connect("notify::focus-window", () => {
+      this.captureGeneration += 1
+      this.updateShortcutForFocus()
+    })
+    this.sessionModeChangedId = Main.sessionMode.connect("updated", () => {
+      if (!isDesktopUnlocked()) {
+        this.captureGeneration += 1
+      }
+      this.updateShortcutForFocus()
+    })
     this.blocklistChangedId = this.settings.connect(`changed::${BLOCKED_APPLICATIONS}`, () =>
-      this.syncShortcut()
+      this.updateShortcutForFocus()
     )
-    this.syncShortcut()
+    this.updateShortcutForFocus()
   }
 
   close() {
     this.closed = true
-    this.removeShortcut()
+    this.releaseShortcut?.()
     global.display.disconnect(this.focusChangedId)
     Main.sessionMode.disconnect(this.sessionModeChangedId)
     this.settings.disconnect(this.blocklistChangedId)
@@ -63,19 +69,19 @@ class ShortcutSession {
     this.bridge.close()
   }
 
-  syncShortcut() {
-    if (!this.focusedApplication()) {
-      this.removeShortcut()
+  updateShortcutForFocus() {
+    if (!this.focusedApplication(global.display.focus_window)) {
+      this.releaseShortcut?.()
       return
     }
-    if (this.shortcutCallback) return
+    if (this.releaseShortcut) return
 
     const releaseShortcut = () => {
-      captureSession.releaseShortcut = null
+      this.releaseShortcut = null
       Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
     }
     const onShortcut = () => {
-      if (this.shortcutCallback !== onShortcut) return
+      if (this.releaseShortcut !== releaseShortcut) return
 
       return this.sendFocusedContext()
     }
@@ -88,36 +94,31 @@ class ShortcutSession {
       Shell.ActionMode.NORMAL,
       onShortcut
     )
-    if (action !== Meta.KeyBindingAction.NONE) {
-      this.shortcutCallback = onShortcut
-    }
+
+    // Mutter warns if asked to remove a binding that isn't registered.
+    if (action === Meta.KeyBindingAction.NONE) return
+
+    this.releaseShortcut = releaseShortcut
   }
 
-  removeShortcut() {
-    if (!this.shortcutCallback) return
-
-    this.shortcutCallback = null
-    Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
-  }
-
-  focusedApplication() {
+  focusedApplication(window) {
     if (this.closed || !isDesktopUnlocked()) return null
 
-    return getSupportedWindowApplication(global.display.focus_window, this.settings)
+    return getSupportedWindowApplication(window, this.settings)
   }
 
   async sendFocusedContext() {
     if (this.isSending) return
 
     const sourceWindow = global.display.focus_window
-    const application = this.focusedApplication()
+    const application = this.focusedApplication(sourceWindow)
     if (!application) return
 
-    const { focusGeneration, shortcutCallback } = this
+    const { captureGeneration, releaseShortcut } = this
     const isCurrent = () =>
       !this.closed &&
-      this.focusGeneration === focusGeneration &&
-      this.shortcutCallback === shortcutCallback &&
+      this.captureGeneration === captureGeneration &&
+      this.releaseShortcut === releaseShortcut &&
       global.display.focus_window === sourceWindow &&
       isDesktopUnlocked()
 
