@@ -1,7 +1,12 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-import { createEnvelope, formatPrompt, isPtyxisApplication } from "#root/gnome-shell/context.js"
+import {
+  createDesktopEnvelope,
+  createEnvelope,
+  formatPrompt,
+  isPtyxisApplication,
+} from "#root/gnome-shell/context.js"
 
 test("when creating a Ptyxis envelope, selected text and window metadata are included", () => {
   // Arrange
@@ -15,25 +20,74 @@ test("when creating a Ptyxis envelope, selected text and window metadata are inc
   const envelope = createEnvelope(context)
 
   // Assert
+  assert.equal(envelope.version, 1)
+  assert.equal(envelope.source, "ptyxis")
   assert.deepEqual(envelope.metadata, {
     application: "org.gnome.Ptyxis",
     title: "Project terminal",
   })
+  assert.match(envelope.prompt, /^## Ptyxis terminal$/m)
   assert.match(envelope.prompt, /selected terminal text/)
 })
 
-test("when checking an application name, Ptyxis is recognized and other terminals are not", () => {
+test("when creating a desktop envelope, it describes the GNOME application without browser metadata", () => {
   // Arrange
-  const ptyxisApplication = "org.gnome.Ptyxis"
-  const otherTerminalApplication = "org.gnome.Terminal"
+  const context = {
+    selectionText: "selected application text",
+    application: "org.example.Editor.desktop",
+    windowTitle: "Project document\nDraft",
+  }
 
   // Act
-  const isPtyxis = isPtyxisApplication(ptyxisApplication)
-  const isOtherTerminalPtyxis = isPtyxisApplication(otherTerminalApplication)
+  const envelope = createDesktopEnvelope(context)
 
   // Assert
-  assert.equal(isPtyxis, true)
-  assert.equal(isOtherTerminalPtyxis, false)
+  assert.deepEqual(envelope, {
+    version: 1,
+    source: "gnome",
+    prompt: [
+      "# OMP Agent Handoff",
+      "## GNOME desktop application",
+      "- Application: org.example.Editor.desktop",
+      "- Window: Project document Draft",
+      "## Selected text",
+      "```\nselected application text\n```",
+      "",
+    ].join("\n\n"),
+    metadata: {
+      application: "org.example.Editor.desktop",
+      title: "Project document Draft",
+    },
+  })
+})
+
+test("when checking known Ptyxis app and desktop IDs, they are recognized", () => {
+  // Arrange
+  const ptyxisApplications = [
+    "org.gnome.Ptyxis",
+    "org.gnome.Ptyxis.desktop",
+    "org.gnome.Ptyxis.Devel",
+    "org.gnome.Ptyxis.Devel.desktop",
+    "app.devsuite.Ptyxis",
+    "app.devsuite.Ptyxis.desktop",
+  ]
+
+  // Act
+  const recognized = ptyxisApplications.filter(isPtyxisApplication)
+
+  // Assert
+  assert.deepEqual(recognized, ptyxisApplications)
+})
+
+test("when an unrelated desktop ID contains Ptyxis, it is not treated as a terminal", () => {
+  // Arrange
+  const application = "org.example.PtyxisEditor.desktop"
+
+  // Act
+  const isPtyxis = isPtyxisApplication(application)
+
+  // Assert
+  assert.equal(isPtyxis, false)
 })
 
 test("when creating an envelope with an empty selection, a selection error is thrown", () => {
@@ -48,19 +102,35 @@ test("when creating an envelope with an empty selection, a selection error is th
   assert.throws(() => createEnvelope(context), Error)
 })
 
-test("when selected text contains backticks, the prompt fence is longer than the selection run", () => {
+test("when a desktop selection exceeds the limit, only the bounded selection is sent", () => {
   // Arrange
+  const boundedText = "a".repeat(128 * 1024)
   const context = {
-    selectionText: "contains ```",
-    application: "terminal",
-    windowTitle: "Terminal",
+    selectionText: `${boundedText}not sent`,
+    application: "org.example.Editor.desktop",
+    windowTitle: "Editor",
   }
 
   // Act
-  const prompt = formatPrompt(context)
+  const envelope = createDesktopEnvelope(context)
 
   // Assert
-  assert.match(prompt, /````\ncontains ```\n````/)
+  assert.ok(envelope.prompt.endsWith(`\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`))
+})
+
+test("when selected text contains backticks, the prompt fence is longer than the selection run", () => {
+  // Arrange
+  const context = {
+    selectionText: "first line\n````\nsecond line",
+    application: "org.example.Editor.desktop",
+    windowTitle: "Editor",
+  }
+
+  // Act
+  const { prompt } = createDesktopEnvelope(context)
+
+  // Assert
+  assert.match(prompt, /^`````\nfirst line\n````\nsecond line\n`````$/m)
 })
 
 test("when selected text has a long backtick run, the prompt fence remains longer", () => {

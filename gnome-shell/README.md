@@ -11,18 +11,24 @@ Install the companion candidate and Firefox add-on 1.8.32 or later. Native host 
 1. In **Extensions → OMP Send Context → Preferences → Desktop Shortcut**, choose **Change…** and press the chord you want, for example **Ctrl+Shift+J**. Escape cancels; Clear unassigns. New installations start unassigned.
 2. Enable **Allow the GNOME shortcut in Firefox** in exactly one Firefox profile. If the receiver was installed after Firefox started, choose **Reconnect**.
 3. Select text in focused Firefox or Ptyxis and press the shortcut once. Firefox supplies its own selection and page metadata; Ptyxis keeps its terminal behavior. While Firefox has focus, the GNOME shortcut takes precedence over a browser shortcut such as **Ctrl+Shift+J** for Browser Console.
-4. To use the same chord in Devin or VS Code, assign it to `ompContext.insertEditorContext` in the editor’s keyboard shortcuts. The companion releases its binding when neither Firefox nor Ptyxis has focus; the editor receives the original keypress.
+4. To use the same chord in Devin or VS Code, assign it to `ompContext.insertEditorContext` in the editor’s keyboard shortcuts. The companion releases the binding in excluded desktop applications; the editor receives the original keypress.
 
 If you switch tabs in the same Firefox window before the handoff is committed, Firefox can decline it before delivery. The candidate with the updated host reports that nothing was delivered when it receives that confirmation. If the reply is lost, or either component is older, check OMP before sending again: the companion cannot distinguish that failure from an unconfirmed delivery. It does not retry automatically.
 
+## Send a desktop application selection (candidate)
+
+With OMP Send Context 2.11.0 or later loaded in OMP, select text in an eligible application such as LibreOffice Writer or GNOME Text Editor, then press the configured shortcut once. Keep the window focused. On success the prompt contains a **GNOME desktop application** handoff. The companion does not use the clipboard for these applications. If accessibility cannot supply a stable selection, it sends nothing, shows no error banner, and records a diagnostic reason without the selected text or window title.
+
+The `blocked-applications` GSettings key contains exact desktop IDs (for example, `code.desktop`). Adding an application releases the shortcut there, even if its window is already focused. This list governs generic capture only; Firefox and Ptyxis retain their dedicated routes.
+
 ## Architecture and runtime
 
-This directory contains a native GNOME Shell extension. It runs in GJS because GNOME Shell exposes the window, clipboard, shortcut, and notification interfaces through its own `resource:///` modules and `gi://` libraries; a Node or browser runtime cannot load those shell APIs directly. Keep the extension on those native interfaces rather than adding a second process or translating shell objects across a runtime boundary.
+The companion runs in GNOME Shell’s GJS runtime. A short-lived GJS worker performs synchronous accessibility reads outside the compositor. Shell can stop that worker on timeout or disable without freezing the desktop.
 
-The two capture paths have different owners. For Firefox, the Shell asks one connected receiver to prepare a handoff and commits it only while the original window remains focused. The browser owns the selected text, tab identity and delivery; neither the key event nor the selection is forwarded through Shell. For Ptyxis:
+Firefox owns its selected text, tab identity and delivery. The Shell asks one connected receiver to prepare and commit a handoff while the original window remains focused. No clipboard or accessibility fallback runs in Firefox. For desktop selections:
 
 - `extension.js` owns GNOME Shell lifecycle and focused-window interaction, including the user-invoked shortcut and notification.
-- `context.js` recognizes Ptyxis and shapes bounded selection and window metadata into the context envelope.
+- `context.js` shapes Ptyxis and generic desktop handoffs without attributing one source’s selection to another.
 - `bridge.js` reads and validates OMP bridge state, then sends the authenticated envelope using GJS's Gio, GLib, and Soup APIs.
 
 Each asynchronous capture is scoped to the Shell-side session that started it. Once that session is invalidated, later completions and errors are ignored rather than notifying or logging stale work. Closing the bridge client is idempotent and aborts in-flight HTTP requests; it cannot retract a handoff the local OMP bridge has already accepted.

@@ -9,6 +9,7 @@ import { resolveBridgeState } from "./bridge-discovery.js"
 const HOST = "127.0.0.1"
 const MAX_PORT_ATTEMPTS = 20
 const MAX_BODY_BYTES = 2 * 1024 * 1024
+const CONTEXT_SOURCES = new Set(["vscode", "firefox", "ptyxis", "gnome"])
 
 export function createBridgeRuntime({
   deliverPrompt,
@@ -446,31 +447,22 @@ export function isContextEnvelope(value) {
     return false
   }
 
-  const candidate = value
+  const { version, source, prompt } = value
   if (
-    candidate.version !== 1 ||
-    (candidate.source !== "vscode" &&
-      candidate.source !== "firefox" &&
-      candidate.source !== "ptyxis") ||
-    typeof candidate.prompt !== "string" ||
-    candidate.prompt.length === 0
+    version !== 1 ||
+    !CONTEXT_SOURCES.has(source) ||
+    typeof prompt !== "string" ||
+    prompt.length === 0
   ) {
     return false
   }
 
-  if (candidate.metadata === undefined) {
-    return true
-  }
-  if (
-    typeof candidate.metadata !== "object" ||
-    candidate.metadata === null ||
-    Array.isArray(candidate.metadata)
-  ) {
-    return false
-  }
+  const { metadata } = value
+  if (metadata === undefined) return true
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false
 
   return (
-    (candidate.metadata.url === undefined || typeof candidate.metadata.url === "string") &&
-    (candidate.metadata.title === undefined || typeof candidate.metadata.title === "string")
+    (metadata.url === undefined || typeof metadata.url === "string") &&
+    (metadata.title === undefined || typeof metadata.title === "string")
   )
 }

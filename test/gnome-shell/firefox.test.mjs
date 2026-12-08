@@ -180,8 +180,9 @@ describe(
 
         // Assert
         assertSingleHandoff(desktopCalls)
-        assert.equal(notifications.length, 1)
-        assert.match(notifications[0], /check OMP before trying again/i)
+        assert.deepEqual(notifications, [
+          "Could not confirm Firefox delivery. Check OMP before trying again.",
+        ])
         assert.equal(clipboardReads, 0)
       })
     }

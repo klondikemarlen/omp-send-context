@@ -14,56 +14,67 @@ export default class OmpSendContextPreferences extends ExtensionPreferences {
       title: "Shortcuts",
     })
     const group = new Adw.PreferencesGroup()
-    const row = new Adw.ActionRow({
-      title: "Desktop Shortcut",
-      use_markup: false,
-    })
-    const changeButton = new Gtk.Button({
-      label: "Change…",
-      valign: Gtk.Align.CENTER,
-    })
-    const clearButton = new Gtk.Button({
-      label: "Clear",
-      valign: Gtk.Align.CENTER,
-    })
+    const row = createDesktopShortcutRow(window, settings)
 
-    function refreshShortcutRow() {
-      const shortcuts = settings.get_strv(DESKTOP_SHORTCUT_KEY)
-
-      if (shortcuts.length === 0) {
-        row.subtitle = "Unassigned"
-        clearButton.sensitive = false
-      } else {
-        row.subtitle = shortcuts.map(shortcutLabel).join(", ")
-        clearButton.sensitive = true
-      }
-    }
-
-    changeButton.connect("clicked", () => {
-      recordShortcut(window, (shortcut) => settings.set_strv(DESKTOP_SHORTCUT_KEY, [shortcut]))
-    })
-    clearButton.connect("clicked", () => settings.set_strv(DESKTOP_SHORTCUT_KEY, []))
-
-    let shortcutChangedHandlerId
-    row.connect("map", () => {
-      shortcutChangedHandlerId = settings.connect(
-        `changed::${DESKTOP_SHORTCUT_KEY}`,
-        refreshShortcutRow
-      )
-      refreshShortcutRow()
-    })
-    row.connect("unmap", () => settings.disconnect(shortcutChangedHandlerId))
-
-    row.add_suffix(changeButton)
-    row.add_suffix(clearButton)
-    row.activatable_widget = changeButton
     group.add(row)
     page.add(group)
     window.add(page)
   }
 }
 
-function recordShortcut(window, saveRecordedShortcut) {
+function createDesktopShortcutRow(window, settings) {
+  const row = new Adw.ActionRow({
+    title: "Desktop Shortcut",
+    use_markup: false,
+  })
+  const changeButton = new Gtk.Button({
+    label: "Change…",
+    valign: Gtk.Align.CENTER,
+  })
+  const clearButton = new Gtk.Button({
+    label: "Clear",
+    valign: Gtk.Align.CENTER,
+  })
+
+  let shortcutSettingsChangedId
+
+  function refreshShortcutRow() {
+    const shortcuts = settings.get_strv(DESKTOP_SHORTCUT)
+    const hasShortcut = shortcuts.length > 0
+    if (hasShortcut) {
+      row.subtitle = shortcuts.map(shortcutLabel).join(", ")
+    } else {
+      row.subtitle = "Unassigned"
+    }
+
+    clearButton.sensitive = hasShortcut
+  }
+
+  function watchShortcutSettings() {
+    shortcutSettingsChangedId = settings.connect(`changed::${DESKTOP_SHORTCUT}`, refreshShortcutRow)
+    refreshShortcutRow()
+  }
+
+  changeButton.connect("clicked", () => {
+    recordShortcut(window, (shortcut) => {
+      settings.set_strv(DESKTOP_SHORTCUT, [shortcut])
+    })
+  })
+  clearButton.connect("clicked", () => {
+    settings.set_strv(DESKTOP_SHORTCUT, [])
+  })
+
+  row.connect("map", watchShortcutSettings)
+  row.connect("unmap", () => settings.disconnect(shortcutSettingsChangedId))
+
+  row.add_suffix(changeButton)
+  row.add_suffix(clearButton)
+  row.activatable_widget = changeButton
+
+  return row
+}
+
+function recordShortcut(window, onShortcutRecorded) {
   const dialog = new Adw.AlertDialog({
     heading: "Set Desktop Shortcut",
     body: "Press a key combination with Ctrl, Alt, or Super. Press Escape to cancel.",
@@ -76,20 +87,20 @@ function recordShortcut(window, saveRecordedShortcut) {
   })
   let capturedKey
 
-  keyController.connect("key-pressed", (controller, keyValue, keyCode, modifierState) => {
-    if (keyValue === Gdk.KEY_Escape) {
+  function captureKeyPress(controller, keyval, keycode, state) {
+    if (keyval === Gdk.KEY_Escape) {
       capturedKey = {
-        keyCode,
+        keycode,
       }
       return Gdk.EVENT_STOP
     }
 
     if (capturedKey || controller.get_current_event().is_modifier()) return Gdk.EVENT_STOP
 
-    const shortcut = shortcutFromKey(keyValue, modifierState)
+    const shortcut = shortcutFromKey(keyval, state)
     if (shortcut) {
       capturedKey = {
-        keyCode,
+        keycode,
         shortcut,
       }
     } else {
@@ -97,18 +108,21 @@ function recordShortcut(window, saveRecordedShortcut) {
     }
 
     return Gdk.EVENT_STOP
-  })
+  }
 
   // Wait for release so a held key cannot repeat into the preferences page.
-  keyController.connect("key-released", (_controller, _keyValue, keyCode) => {
-    if (capturedKey?.keyCode !== keyCode) return
+  function finishOnKeyRelease(_controller, _keyval, keycode) {
+    if (capturedKey?.keycode !== keycode) return
 
     if (capturedKey.shortcut) {
-      saveRecordedShortcut(capturedKey.shortcut)
+      onShortcutRecorded(capturedKey.shortcut)
     }
 
     dialog.close()
-  })
+  }
+
+  keyController.connect("key-pressed", captureKeyPress)
+  keyController.connect("key-released", finishOnKeyRelease)
 
   dialog.add_controller(keyController)
   dialog.present(window)

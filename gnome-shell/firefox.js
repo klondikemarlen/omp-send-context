@@ -29,27 +29,34 @@ export function isFirefoxApplication(applicationId) {
 
 export async function handoffFirefoxContext({ isCurrent, cancellable }) {
   const bus = Gio.DBus.session
-  const call = (target, method, parameters, replyType) =>
-    callBus(bus, cancellable, target, method, parameters, replyType)
-  const connection = await findFirefoxConnection(call)
+
+  function callSessionBus(target, method, parameters, replyType) {
+    return callBus(bus, cancellable, target, method, parameters, replyType)
+  }
+
+  const connection = await findFirefoxConnection(callSessionBus)
   if (!isCurrent()) return
 
-  const firefox = {
+  const firefoxAddress = {
     destination: connection.owner,
     interfaceName: FIREFOX_INTERFACE,
     path: FIREFOX_PATH,
   }
-  const request = new GLib.Variant("(s)", [GLib.uuid_string_random()])
-  const callFirefox = (method) => call(firefox, method, request, "(b)")
+  const requestId = GLib.uuid_string_random()
+  const request = new GLib.Variant("(s)", [requestId])
 
-  const ready = await prepareFirefoxHandoff(callFirefox)
+  function callFirefox(method) {
+    return callSessionBus(firefoxAddress, method, request, "(b)")
+  }
+
+  const isReady = await prepareFirefoxHandoff(callFirefox)
   if (!isCurrent()) return
 
-  if (!ready) {
+  if (!isReady) {
     throw new Error("Firefox could not capture context. Make sure its active tab allows capture.")
   }
 
-  const currentConnection = await findFirefoxConnection(call)
+  const currentConnection = await findFirefoxConnection(callSessionBus)
   if (!isCurrent()) return
 
   if (currentConnection.name !== connection.name || currentConnection.owner !== connection.owner) {
@@ -79,33 +86,47 @@ async function commitFirefoxHandoff(callFirefox) {
     }
   }
 
-  // Older connectors also return false on a lost reply. Never retry an uncertain send.
+  // Older connectors return false even on a lost reply, so neither failure is safe to retry.
   throw new Error("Could not confirm Firefox delivery. Check OMP before trying again.")
 }
 
-async function findFirefoxConnection(call) {
+async function findFirefoxConnection(callSessionBus) {
   let names
   try {
-    names = await call(BUS_DAEMON, "ListNames", null, "(as)")
+    names = await callSessionBus(BUS_DAEMON, "ListNames", null, "(as)")
   } catch {
     throw new Error("Could not look up the Firefox desktop connection.")
   }
 
-  const firefoxNames = names.filter((name) => FIREFOX_CONNECTION_NAME.test(name))
-  if (firefoxNames.length === 0) {
-    throw new Error("No Firefox desktop connection. Enable desktop handoff in the Firefox add-on.")
-  }
-  if (firefoxNames.length > 1) {
-    throw new Error("More than one Firefox desktop connection. Enable handoff in only one profile.")
+  let connectionName
+
+  for (const name of names) {
+    if (!FIREFOX_CONNECTION_NAME.test(name)) continue
+
+    if (connectionName) {
+      throw new Error(
+        "More than one Firefox desktop connection. Enable handoff in only one profile."
+      )
+    }
+
+    connectionName = name
   }
 
-  const [name] = firefoxNames
-  const parameters = new GLib.Variant("(s)", [name])
+  if (!connectionName) {
+    throw new Error("No Firefox desktop connection. Enable desktop handoff in the Firefox add-on.")
+  }
+
+  const parameters = new GLib.Variant("(s)", [connectionName])
+  let owner
   try {
-    const owner = await call(BUS_DAEMON, "GetNameOwner", parameters, "(s)")
-    return { name, owner }
+    owner = await callSessionBus(BUS_DAEMON, "GetNameOwner", parameters, "(s)")
   } catch {
     throw new Error("The Firefox desktop connection is no longer available.")
+  }
+
+  return {
+    name: connectionName,
+    owner,
   }
 }
 

@@ -198,6 +198,47 @@ test("bridge runtime owns HTTP delivery and state lifecycle", async () => {
   }
 })
 
+test("when a GNOME desktop envelope is posted, the bridge delivers its prompt", async () => {
+  // Arrange
+  const fixture = await createStateDirectory()
+  const deliveredPrompts = []
+  const runtime = createRuntime(fixture.stateFile, {
+    delivered: deliveredPrompts,
+  })
+
+  try {
+    await runtime.start()
+    assert.equal(await runtime.claim({ force: true }), true)
+    const { endpoint, token, instanceId } = await resolveBridgeState(fixture.stateFile)
+
+    // Act
+    const response = await fetch(`${endpoint}/context`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${token}`,
+        "X-OMP-Instance-Id": instanceId,
+      },
+      body: JSON.stringify({
+        version: 1,
+        source: "gnome",
+        prompt: "selected document text",
+        metadata: {
+          application: "org.example.Editor.desktop",
+          title: "Project document",
+        },
+      }),
+    })
+
+    // Assert
+    assert.equal(response.status, 200)
+    assert.deepEqual(deliveredPrompts, ["selected document text"])
+  } finally {
+    await runtime.close()
+    await fixture.cleanup()
+  }
+})
+
 test("unclaimed startup tie keeps the registry owner already named by the pointer", async () => {
   const fixture = await createStateDirectory()
   const first = createRuntime(fixture.stateFile)

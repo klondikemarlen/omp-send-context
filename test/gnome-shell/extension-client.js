@@ -3,6 +3,8 @@ import GLib from "gi://GLib"
 import { OmpBridgeClient } from "../../gnome-shell/bridge.js"
 import { createEnvelope, isPtyxisApplication } from "../../gnome-shell/context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "../../gnome-shell/firefox.js"
+import { SelectionCapture } from "../../gnome-shell/selection.js"
+import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
 import { startFirefoxService } from "./firefox-service.js"
 
 const action = ARGV[0]
@@ -22,6 +24,8 @@ const createExtension = Function(
   "isPtyxisApplication",
   "handoffFirefoxContext",
   "isFirefoxApplication",
+  "SelectionCapture",
+  "sendDesktopSelection",
   `${extensionSource
     .replace(/^import .*$/gm, "")
     .replace("export default class", "class")}\nreturn OmpSendContextExtension`
@@ -73,8 +77,13 @@ const Main = {
   notify: (_title, message) => notifications.push(message),
 }
 class Extension {
+  path = GLib.path_get_dirname(ARGV[1])
+
   getSettings() {
-    return {}
+    return {
+      ...createSignals(),
+      get_strv: () => ["code.desktop", "devin-desktop.desktop"],
+    }
   }
 }
 
@@ -102,7 +111,9 @@ const ExtensionClass = createExtension(
   createEnvelope,
   isPtyxisApplication,
   handoffFirefoxContext,
-  isFirefoxApplication
+  isFirefoxApplication,
+  SelectionCapture,
+  sendDesktopSelection
 )
 const extension = new ExtensionClass()
 extension.enable()

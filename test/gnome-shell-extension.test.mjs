@@ -22,6 +22,8 @@ const loadExtension = Function(
   "isPtyxisApplication",
   "handoffFirefoxContext",
   "isFirefoxApplication",
+  "SelectionCapture",
+  "sendDesktopSelection",
   `${`${bridgeSource}\n${extensionSource}`
     .replace(/^import .*$/gm, "")
     .replace("export class", "class")
@@ -65,6 +67,15 @@ function createExtensionHarness(t) {
   const messages = []
   let binding = null
   let accelerators = ["<Ctrl><Shift>j"]
+  let blockedApplications = ["code.desktop"]
+  const settings = {
+    ...createSignals(),
+    get_strv(key) {
+      if (key === "blocked-applications") return blockedApplications
+
+      return accelerators
+    },
+  }
   let clipboardCallback
   let replyToClipboard = true
   let waitForBridgeStateRead = false
@@ -122,7 +133,7 @@ function createExtensionHarness(t) {
     ActionMode: { NORMAL: 1 },
     WindowTracker: {
       get_default: () => ({
-        get_window_app: () => null,
+        get_window_app: (window) => window.desktopApp,
       }),
     },
   }
@@ -176,9 +187,7 @@ function createExtensionHarness(t) {
   }
   class Extension {
     getSettings() {
-      return {
-        get_strv: () => accelerators,
-      }
+      return settings
     }
   }
 
@@ -194,7 +203,11 @@ function createExtensionHarness(t) {
     createEnvelope,
     isPtyxisApplication,
     () => assert.fail("Ptyxis must not dispatch to Firefox"),
-    (applicationId) => applicationId === "firefox"
+    (applicationId) => applicationId === "firefox",
+    class {
+      close() {}
+    },
+    () => assert.fail("Excluded applications must never reach accessibility capture")
   )
   const extension = new ExtensionClass()
   let isEnabled = false
@@ -238,6 +251,10 @@ function createExtensionHarness(t) {
     },
     setAccelerators(value) {
       accelerators = value
+    },
+    setBlockedApplications(ids) {
+      blockedApplications = ids
+      settings.emit("changed::blocked-applications")
     },
     async pressShortcut(accelerator) {
       if (binding?.settings.get_strv(binding.name).includes(accelerator)) {
@@ -452,4 +469,24 @@ test("when a removed callback arrives after focus returns, only the current bind
   // Assert
   assert.equal(sendsAfterRemovedShortcut, 0)
   assert.equal(harness.messages.length, 1)
+})
+
+test("blocking the focused desktop application immediately releases its shortcut", async (t) => {
+  const harness = createExtensionHarness(t)
+  harness.setFocus({
+    get_gtk_application_id: () => "org.gnome.TextEditor",
+    get_wm_class: () => "gnome-text-editor",
+    desktopApp: {
+      get_id: () => "org.gnome.TextEditor.desktop",
+    },
+  })
+  harness.extension.enable()
+  const previousShortcut = harness.shortcut
+
+  harness.setBlockedApplications(["org.gnome.TextEditor.desktop"])
+  await previousShortcut()
+
+  assert.equal(harness.shortcut, undefined)
+  assert.deepEqual(harness.messages, [])
+  assert.deepEqual(harness.notifications, [])
 })
