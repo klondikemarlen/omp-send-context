@@ -6,5 +6,10 @@
       <summary>Send desktop selection to OMP</summary>
       <description>Shortcut for the focused desktop selection integration.</description>
     </key>
+    <key name="blocked-applications" type="as">
+      <default>['code.desktop', 'code_code.desktop', 'com.visualstudio.code.desktop', 'devin-desktop.desktop']</default>
+      <summary>Desktop applications excluded from generic selection capture</summary>
+      <description>Exact desktop IDs whose shortcuts remain available to the application. Firefox and Ptyxis use their own capture paths.</description>
+    </key>
   </schema>
 </schemalist>

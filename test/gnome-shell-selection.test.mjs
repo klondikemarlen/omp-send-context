@@ -1,0 +1,322 @@
+import assert from "node:assert/strict"
+import { readFile } from "node:fs/promises"
+import test from "node:test"
+
+import { createDesktopEnvelope } from "#root/gnome-shell/context.js"
+
+const workerPath = new URL(import.meta.resolve("#root/gnome-shell/selection-worker.js"))
+const workerSource = await readFile(workerPath, "utf8")
+const runWorker = Function(
+  "Atspi",
+  "Gio",
+  "GioUnix",
+  "print",
+  workerSource.replace(/^import .*$/gm, "")
+)
+
+const WINDOW_TITLE = "Selected window"
+const WINDOW_PID = 123
+const StateType = {
+  ACTIVE: "active",
+  DEFUNCT: "defunct",
+  EXPANDED: "expanded",
+  FOCUSED: "focused",
+  MANAGES_DESCENDANTS: "manages-descendants",
+  SELECTABLE: "selectable",
+  SELECTED: "selected",
+}
+const Role = {
+  DIALOG: "dialog",
+  FRAME: "frame",
+  MENU: "menu",
+  MENU_BAR: "menu bar",
+  PASSWORD_TEXT: "password text",
+  WINDOW: "window",
+}
+
+function accessible({
+  role,
+  states = [],
+  liveStates = states,
+  children = [],
+  textInterface = null,
+  childCount = children.length,
+  name = "",
+  pid = WINDOW_PID,
+}) {
+  const node = {
+    parent: null,
+    liveStates,
+    get_process_id: () => pid,
+    get_role: () => role,
+    get_name: () => name,
+    get_text_iface: () => textInterface,
+    get_child_count: () => childCount,
+    get_child_at_index: (index) => children[index],
+    get_parent: () => node.parent,
+    get_state_set: () => ({ contains: (state) => states.includes(state) }),
+    clear_cache_single() {
+      states = node.liveStates
+    },
+  }
+
+  for (const child of children) child.parent = node
+
+  return node
+}
+
+class SelectionText {
+  constructor({ text, ranges, onRead }) {
+    this.text = text
+    this.ranges = ranges
+    this.onRead = onRead
+    this.reads = 0
+  }
+
+  get_n_selections() {
+    return this.ranges.length
+  }
+
+  get_selection(index) {
+    const range = this.ranges[index]
+    if (!range) return null
+
+    return { start_offset: range[0], end_offset: range[1] }
+  }
+
+  get_text(start, end) {
+    this.onRead?.(this, ++this.reads)
+    return this.text.slice(start, end)
+  }
+}
+
+function selectedText({ text, ranges, onRead, nodeOptions }) {
+  const textInterface = new SelectionText({ text, ranges, onRead })
+  return accessible({
+    role: "text",
+    states: [StateType.FOCUSED],
+    ...nodeOptions,
+    textInterface,
+  })
+}
+
+function captureSelection(children) {
+  const frame = accessible({
+    role: Role.FRAME,
+    name: WINDOW_TITLE,
+    states: [StateType.ACTIVE],
+    children,
+  })
+  const application = accessible({
+    role: "application",
+    children: [frame],
+  })
+  application.set_cache_mask = () => {}
+  const desktop = accessible({
+    role: "desktop",
+    children: [application],
+  })
+  const Atspi = {
+    init() {},
+    exit() {},
+    set_timeout() {},
+    Cache: { DEFAULT: 127, PARENT: 1 },
+    StateType,
+    Text: SelectionText,
+    Role,
+    get_desktop: () => desktop,
+  }
+  const Gio = {
+    DataInputStream: class {
+      read_line_utf8() {
+        return [JSON.stringify({ pid: WINDOW_PID, title: WINDOW_TITLE })]
+      }
+    },
+  }
+  const GioUnix = { InputStream: class {} }
+  let result
+  runWorker(Atspi, Gio, GioUnix, (value) => {
+    result = JSON.parse(value)
+  })
+  return result
+}
+
+test("when Writer exposes a focused managed paragraph beside large closed menus, only the selected range is returned", () => {
+  // Arrange
+  const closedMenu = accessible({
+    role: Role.MENU,
+    states: [StateType.SELECTABLE],
+    childCount: 600,
+  })
+  const menuBar = accessible({
+    role: Role.MENU_BAR,
+    children: [closedMenu],
+  })
+  const paragraph = selectedText({
+    text: "ALPHA capture selected OMEGA",
+    ranges: [[6, 22]],
+    nodeOptions: {
+      role: "paragraph",
+      states: [],
+      liveStates: [StateType.FOCUSED],
+    },
+  })
+  const document = accessible({
+    role: "document text",
+    states: [StateType.MANAGES_DESCENDANTS],
+    children: [paragraph],
+  })
+
+  // Act
+  const result = captureSelection([menuBar, document])
+
+  // Assert
+  assert.deepEqual(result, { text: "capture selected" })
+})
+
+test("when a menu opens during capture and the paragraph still claims focus, the selected text is refused", () => {
+  // Arrange
+  const menu = accessible({
+    role: Role.MENU,
+    states: [StateType.SELECTABLE],
+    childCount: 600,
+  })
+  const menuBar = accessible({
+    role: Role.MENU_BAR,
+    children: [menu],
+  })
+  const paragraph = selectedText({
+    text: "private",
+    ranges: [[0, 7]],
+    onRead() {
+      menu.liveStates = [StateType.SELECTABLE, StateType.SELECTED]
+    },
+  })
+
+  // Act
+  const result = captureSelection([menuBar, paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "ambiguous-focus" })
+})
+
+test("when eligible content exceeds the search budget, an earlier candidate is not returned", () => {
+  // Arrange
+  const paragraph = selectedText({ text: "private", ranges: [[0, 7]] })
+  const panel = accessible({ role: "panel", childCount: 500 })
+
+  // Act
+  const result = captureSelection([paragraph, panel])
+
+  // Assert
+  assert.deepEqual(result, { reason: "search-limit" })
+})
+
+test("when a selected paragraph is not focused, the worker returns no text", () => {
+  // Arrange
+  const paragraph = selectedText({
+    text: "private",
+    ranges: [[0, 7]],
+    nodeOptions: { states: [] },
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "focused-text-not-found" })
+})
+
+test("when a candidate moves to a different window during capture, its text is refused", () => {
+  // Arrange
+  const otherFrame = accessible({ role: Role.FRAME, name: "Other window" })
+  const paragraph = selectedText({
+    text: "private",
+    ranges: [[0, 7]],
+    onRead() {
+      paragraph.parent = otherFrame
+    },
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "selection-changed" })
+})
+
+test("when an accessibility error contains document data, only the fixed reason is returned", () => {
+  // Arrange
+  const paragraph = selectedText({
+    text: "private",
+    ranges: [[0, 7]],
+    onRead() {
+      throw new Error("Failed to read private document text")
+    },
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "accessibility-error" })
+})
+
+test("when selected text is replaced and selection collapses during capture, replacement text is not returned", () => {
+  // Arrange
+  const paragraph = selectedText({
+    text: "public",
+    ranges: [[0, 6]],
+    onRead(selection) {
+      selection.text = "secret"
+      selection.ranges = []
+    },
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "selection-changed" })
+})
+
+test("when text changes at unchanged selected offsets, an inconsistent capture is rejected", () => {
+  // Arrange
+  const paragraph = selectedText({
+    text: "public",
+    ranges: [[0, 6]],
+    onRead(selection, read) {
+      if (read === 2) selection.text = "secret"
+    },
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, { reason: "selection-changed" })
+})
+
+test("when an exact-limit first range leaves more selected text, the handoff marks truncation", () => {
+  // Arrange
+  const limit = 128 * 1024
+  const paragraph = selectedText({
+    text: `${"a".repeat(limit)}second`,
+    ranges: [
+      [0, limit],
+      [limit, limit + 6],
+    ],
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+  const envelope = createDesktopEnvelope({
+    selectionText: result.text,
+    application: "org.gnome.TextEditor.desktop",
+    windowTitle: WINDOW_TITLE,
+  })
+
+  // Assert
+  assert.match(envelope.prompt, /\[selection truncated\]/)
+  assert.doesNotMatch(envelope.prompt, /second/)
+})
