@@ -40,19 +40,18 @@ function buildEnvelope(
   }
 
   const boundedSelectionText = boundSelection(selectionText, truncated)
-  const applicationName = sanitizeMetadata(application, "unknown application")
+  const sanitizedApplicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
-  const prompt = formatPrompt({
-    selectionText: boundedSelectionText,
-    application: applicationName,
-    windowTitle: sanitizedWindowTitle,
-    heading,
-  })
 
   return {
     version: 1,
     source,
-    prompt,
+    prompt: formatPrompt({
+      selectionText: boundedSelectionText,
+      application: sanitizedApplicationName,
+      windowTitle: sanitizedWindowTitle,
+      heading,
+    }),
     metadata: {
       application: sanitizedApplicationName,
       title: sanitizedWindowTitle,
@@ -61,9 +60,15 @@ function buildEnvelope(
 }
 
 function boundSelection(selectionText, truncated) {
-  if (!truncated && selectionText.length <= MAX_SELECTION_LENGTH) return selectionText
+  const exceedsSelectionLimit = selectionText.length > MAX_SELECTION_LENGTH
+  if (!truncated && !exceedsSelectionLimit) return selectionText
 
-  return `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
+  let boundedSelectionText = selectionText
+  if (exceedsSelectionLimit) {
+    boundedSelectionText = selectionText.slice(0, MAX_SELECTION_LENGTH)
+  }
+
+  return `${boundedSelectionText}\n[selection truncated]`
 }
 
 export function formatPrompt({
@@ -105,6 +110,7 @@ function sanitizeMetadata(value, fallback) {
   if (typeof value !== "string") return fallback
 
   const cleanedText = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim()
+
   if (!cleanedText) return fallback
 
   return cleanedText.slice(0, MAX_METADATA_LENGTH)
