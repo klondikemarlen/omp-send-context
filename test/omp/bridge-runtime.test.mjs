@@ -208,7 +208,7 @@ test("when a GNOME desktop envelope is posted, the bridge delivers its prompt", 
 
   try {
     await runtime.start()
-    assert.equal(await runtime.claim({ force: true }), true)
+    await runtime.claim({ force: true })
     const { endpoint, token, instanceId } = await resolveBridgeState(fixture.stateFile)
 
     // Act

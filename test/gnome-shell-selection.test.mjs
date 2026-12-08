@@ -251,6 +251,26 @@ test("when eligible content exceeds the search budget, an earlier candidate is n
   assert.deepEqual(result, { reason: "search-limit" })
 })
 
+test("when a later branch reports a child that cannot be read, the worker refuses the earlier focused selection", () => {
+  // Arrange
+  const paragraph = selectedText({
+    text: "private",
+    ranges: [[0, 7]],
+  })
+  const incompletePanel = accessible({
+    role: "panel",
+    childCount: 1,
+  })
+
+  // Act
+  const result = captureSelection([paragraph, incompletePanel])
+
+  // Assert
+  assert.deepEqual(result, {
+    reason: "accessibility-error",
+  })
+})
+
 test("when an unfocused Writer paragraph retains a caret and selection, the worker returns no text", () => {
   // Arrange
   const paragraph = selectedText({
