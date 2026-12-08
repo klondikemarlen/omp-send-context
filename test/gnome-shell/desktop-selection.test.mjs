@@ -60,7 +60,12 @@ async function runDelivery({ directory, launchesPath }, scenario = "normal") {
 describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 6000 }, () => {
   test("when Text Editor capture succeeds, one desktop handoff is delivered", async (t) => {
     // Arrange
-    const worker = await createWorker(t, { output: { text: "selected document text" } })
+    const worker = await createWorker(t, {
+      output: {
+        text: "selected document text",
+        truncated: false,
+      },
+    })
 
     // Act
     const result = await runDelivery(worker)
@@ -72,6 +77,25 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
     assert.equal(result.sent[0].source, "gnome")
     assert.equal(result.sent[0].metadata.application, "org.gnome.TextEditor.desktop")
     assert.match(result.sent[0].prompt, /selected document text/)
+  })
+
+  test("when the worker truncates an exact-limit selection, the handoff includes one notice", async (t) => {
+    // Arrange
+    const boundedText = "a".repeat(128 * 1024)
+    const worker = await createWorker(t, {
+      output: {
+        text: boundedText,
+        truncated: true,
+      },
+    })
+
+    // Act
+    const result = await runDelivery(worker)
+
+    // Assert
+    assert.ok(
+      result.sent[0].prompt.endsWith(`\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`)
+    )
   })
 
   test("when there is no selected text, the worker reason is logged and there is no handoff", async (t) => {
@@ -126,10 +150,32 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
     )
   })
 
+  test("when the worker returns a non-boolean truncation flag, its selection is refused", async (t) => {
+    // Arrange
+    const worker = await createWorker(t, {
+      output: {
+        text: "selected document text",
+        truncated: "true",
+      },
+    })
+
+    // Act
+    const result = await runDelivery(worker)
+
+    // Assert
+    assert.equal(result.delivered, false)
+    assert.equal(result.bridgeReads, 0)
+    assert.deepEqual(result.sent, [])
+    assert.match(result.stderr, /selection capture refused \(invalid-worker-output\)/)
+  })
+
   test("when the worker exits unsuccessfully after producing text, nothing is delivered", async (t) => {
     // Arrange
     const worker = await createWorker(t, {
-      output: { text: "selected document text" },
+      output: {
+        text: "selected document text",
+        truncated: false,
+      },
       exitStatus: 1,
     })
 
@@ -146,7 +192,10 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
   test("when the worker times out, it is not retried and the timeout is distinguished", async (t) => {
     // Arrange
     const worker = await createWorker(t, {
-      output: { text: "late selection" },
+      output: {
+        text: "late selection",
+        truncated: false,
+      },
       delayMs: 3500,
     })
 
@@ -163,7 +212,12 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
 
   test("when focus changes before bridge state is ready, the captured text is not sent", async (t) => {
     // Arrange
-    const worker = await createWorker(t, { output: { text: "old selection" } })
+    const worker = await createWorker(t, {
+      output: {
+        text: "old selection",
+        truncated: false,
+      },
+    })
 
     // Act
     const result = await runDelivery(worker, "focus-changed")
@@ -176,7 +230,12 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
 
   test("when bridge state cannot be read, generic capture fails without reporting private details", async (t) => {
     // Arrange
-    const worker = await createWorker(t, { output: { text: "selected document text" } })
+    const worker = await createWorker(t, {
+      output: {
+        text: "selected document text",
+        truncated: false,
+      },
+    })
 
     // Act
     const result = await runDelivery(worker, "bridge-state-failure")
@@ -190,7 +249,12 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
 
   test("when the bridge send fails, the generic route reports a safe outcome and does not retry", async (t) => {
     // Arrange
-    const worker = await createWorker(t, { output: { text: "selected document text" } })
+    const worker = await createWorker(t, {
+      output: {
+        text: "selected document text",
+        truncated: false,
+      },
+    })
 
     // Act
     const result = await runDelivery(worker, "bridge-send-failure")

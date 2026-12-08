@@ -1,4 +1,5 @@
-const MAX_SELECTION_LENGTH = 128 * 1024
+import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
+
 const MAX_METADATA_LENGTH = 256
 
 const PTYXIS_APPLICATION_IDS = new Set([
@@ -30,12 +31,15 @@ export function createDesktopEnvelope(context) {
   return buildEnvelope(context, DESKTOP_CONTEXT)
 }
 
-function buildEnvelope({ selectionText, application, windowTitle }, { source, heading }) {
+function buildEnvelope(
+  { selectionText, truncated = false, application, windowTitle },
+  { source, heading }
+) {
   if (typeof selectionText !== "string" || !/\S/.test(selectionText)) {
     throw new Error("Select text before sending context to OMP.")
   }
 
-  const boundedSelectionText = boundSelection(selectionText)
+  const boundedSelectionText = boundSelection(selectionText, truncated)
   const applicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
   const prompt = formatPrompt({
@@ -56,8 +60,8 @@ function buildEnvelope({ selectionText, application, windowTitle }, { source, he
   }
 }
 
-function boundSelection(selectionText) {
-  if (selectionText.length <= MAX_SELECTION_LENGTH) return selectionText
+function boundSelection(selectionText, truncated) {
+  if (!truncated && selectionText.length <= MAX_SELECTION_LENGTH) return selectionText
 
   return `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
 }

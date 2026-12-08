@@ -19,6 +19,7 @@ export async function sendDesktopSelection({
 
     envelope = createDesktopEnvelope({
       selectionText: result.text,
+      truncated: result.truncated,
       application,
       windowTitle,
     })

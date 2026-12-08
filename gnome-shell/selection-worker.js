@@ -2,8 +2,9 @@ import Atspi from "gi://Atspi?version=2.0"
 import Gio from "gi://Gio"
 import GioUnix from "gi://GioUnix"
 
+import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
+
 const MAX_NODES = 500
-const MAX_SELECTION_LENGTH = 128 * 1024
 const MAX_RANGES = 16
 
 // GJS exposes Accessible methods with the same names as the Text methods.
@@ -28,10 +29,10 @@ function captureSelection() {
 
       const target = findFocusedText(application, request)
       requireCurrentTarget(target, request)
-      const text = readStableSelection(target.focused.node.get_text_iface())
+      const selection = readStableSelection(target.focused.node.get_text_iface())
       requireCurrentTarget(target, request)
 
-      return { text }
+      return selection
     } finally {
       Atspi.exit()
     }
@@ -266,14 +267,13 @@ function readStableSelection(text) {
 
   const selectedText = chunks.map((chunk) => chunk.text).join("\n")
   if (!selectedText.trim()) throw new CaptureRefusal("selection-unavailable")
-  if (truncated) return `${selectedText}\n[selection truncated]`
 
-  return selectedText
+  return { text: selectedText, truncated }
 }
 
 function readBoundedSelection(text, ranges) {
   const chunks = []
-  let remaining = MAX_SELECTION_LENGTH + 1
+  let remaining = MAX_SELECTION_LENGTH
 
   for (const range of ranges) {
     if (remaining <= 0) return { chunks, truncated: true }
