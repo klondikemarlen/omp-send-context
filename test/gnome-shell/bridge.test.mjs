@@ -68,9 +68,7 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
         contentType: request.headers["content-type"],
         envelope: JSON.parse(Buffer.concat(chunks).toString("utf8")),
       })
-      response.writeHead(200, {
-        "Content-Type": "application/json",
-      })
+      response.writeHead(200, { "Content-Type": "application/json" })
       response.end('{"ok":true}')
     })
     t.after(() => new Promise((resolve) => server.close(resolve)))
@@ -89,11 +87,7 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
         path: "/context",
         authorization: "Bearer test-token",
         contentType: "application/json",
-        envelope: {
-          version: 1,
-          source: "ptyxis",
-          prompt: "Native GJS bridge selection",
-        },
+        envelope: { version: 1, source: "ptyxis", prompt: "Native GJS bridge selection" },
       },
     ])
   })
@@ -184,37 +178,23 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
   for (const { condition, state } of [
     {
       condition: "the endpoint is not loopback",
-      state: {
-        endpoint: "http://example.com:47687",
-        token: "test-token",
-      },
+      state: { endpoint: "http://example.com:47687", token: "test-token" },
     },
     {
       condition: "the endpoint is not HTTP",
-      state: {
-        endpoint: "https://127.0.0.1:47687",
-        token: "test-token",
-      },
+      state: { endpoint: "https://127.0.0.1:47687", token: "test-token" },
     },
     {
       condition: "the endpoint has no explicit port",
-      state: {
-        endpoint: "http://127.0.0.1",
-        token: "test-token",
-      },
+      state: { endpoint: "http://127.0.0.1", token: "test-token" },
     },
     {
       condition: "the endpoint port is malformed",
-      state: {
-        endpoint: "http://127.0.0.1:not-a-port",
-        token: "test-token",
-      },
+      state: { endpoint: "http://127.0.0.1:not-a-port", token: "test-token" },
     },
     {
       condition: "the bridge token is missing",
-      state: {
-        endpoint: "http://127.0.0.1:47687",
-      },
+      state: { endpoint: "http://127.0.0.1:47687" },
     },
   ]) {
     test(`when ${condition}, GJS rejects the bridge state`, async (t) => {
@@ -225,8 +205,10 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
       const reading = runClient(home)
 
       // Assert
-      await assert.rejects(reading, (error) =>
-        error.stderr.includes("The active OMP session state is invalid.")
+      await assert.rejects(
+        reading,
+        (error) =>
+          error.code === 1 && error.stderr.includes("The active OMP session state is invalid.")
       )
     })
   }
