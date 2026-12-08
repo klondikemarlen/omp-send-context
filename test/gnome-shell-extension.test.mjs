@@ -167,7 +167,7 @@ function createExtensionHarness(t) {
         return 1
       },
       removeKeybinding: (name) => {
-        assert.equal(binding?.name, name, "GNOME must only remove a registered binding")
+        assert.equal(binding?.name, name, "Mutter warns when removing an unregistered binding")
         binding = null
       },
     },
@@ -196,9 +196,17 @@ function createExtensionHarness(t) {
     (applicationId) => applicationId === "firefox"
   )
   const extension = new ExtensionClass()
+  let isEnabled = false
+
+  function disable() {
+    assert.ok(isEnabled, "Shell only disables an enabled extension")
+    extension.disable()
+    isEnabled = false
+  }
 
   t.after(() => {
-    extension.disable()
+    if (isEnabled) disable()
+
     if (previousDisplay) {
       Object.defineProperty(global, "display", previousDisplay)
     } else {
@@ -207,7 +215,12 @@ function createExtensionHarness(t) {
   })
 
   return {
-    extension,
+    enable() {
+      assert.ok(!isEnabled, "Shell only enables a disabled extension")
+      extension.enable()
+      isEnabled = true
+    },
+    disable,
     display,
     messages,
     notifications,
@@ -250,7 +263,7 @@ test("when enabled and a Ptyxis selection is sent, the bridge receives it", asyn
   const harness = createExtensionHarness(t)
 
   // Act
-  harness.extension.enable()
+  harness.enable()
   harness.shortcut()
   await new Promise((resolve) => setImmediate(resolve))
 
@@ -263,14 +276,14 @@ test("when enabled and a Ptyxis selection is sent, the bridge receives it", asyn
 test("when clipboard selection arrives after disable and re-enable, stale work is ignored", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
   harness.replyToClipboard = false
   harness.shortcut()
   const staleClipboardCallback = harness.clipboardCallback
 
   // Act
-  harness.extension.disable()
-  harness.extension.enable()
+  harness.disable()
+  harness.enable()
   staleClipboardCallback(null, "late selection")
   await new Promise((resolve) => setImmediate(resolve))
 
@@ -282,14 +295,14 @@ test("when clipboard selection arrives after disable and re-enable, stale work i
 test("when bridge state arrives after disable and re-enable, stale work is ignored", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
   harness.waitForBridgeStateRead = true
   harness.shortcut()
   await new Promise((resolve) => setImmediate(resolve))
 
   // Act
-  harness.extension.disable()
-  harness.extension.enable()
+  harness.disable()
+  harness.enable()
   harness.completeBridgeStateRead()
   await new Promise((resolve) => setImmediate(resolve))
 
@@ -304,7 +317,7 @@ test("when focus crosses editor and supported windows, only supported windows ho
   harness.setFocus(editorWindow)
 
   // Act
-  harness.extension.enable()
+  harness.enable()
   const inEditorOnEnable = harness.shortcut
   harness.setFocus(firefoxWindow)
   const inFirefox = harness.shortcut
@@ -325,7 +338,7 @@ test("when locking and unlocking over a supported window, the binding is removed
   harness.setLocked(true)
 
   // Act
-  harness.extension.enable()
+  harness.enable()
   const onLockedEnable = harness.shortcut
   harness.setLocked(false)
   const afterUnlock = harness.shortcut
@@ -343,12 +356,12 @@ test("when locking and unlocking over a supported window, the binding is removed
 test("when focus becomes null, disabling leaves no listener that can grab the shortcut again", (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
 
   // Act
   harness.setFocus(null)
   const withoutFocus = harness.shortcut
-  harness.extension.disable()
+  harness.disable()
   harness.setFocus(ptyxisWindow)
   harness.setLocked(false)
 
@@ -357,10 +370,23 @@ test("when focus becomes null, disabling leaves no listener that can grab the sh
   assert.equal(harness.shortcut, undefined)
 })
 
+test("disabling while Ptyxis holds the shortcut releases the key grab", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.enable()
+  assert.equal(typeof harness.shortcut, "function")
+
+  // Act
+  harness.disable()
+
+  // Assert
+  assert.equal(harness.shortcut, undefined)
+})
+
 test("when settings change or clear, only the latest configured shortcut sends", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
 
   // Act
   harness.setAccelerators(["<Ctrl><Alt>u"])
@@ -396,7 +422,7 @@ test("when settings change or clear, only the latest configured shortcut sends",
 test("when the shell has changed focus before notifying the extension, the old binding cannot send", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
 
   // Act
   harness.display.focus_window = editorWindow
@@ -410,7 +436,7 @@ test("when the shell has changed focus before notifying the extension, the old b
 test("when a removed callback arrives after focus returns, only the current binding can send", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
-  harness.extension.enable()
+  harness.enable()
   const removedShortcut = harness.shortcut
   harness.setFocus(editorWindow)
   harness.setFocus(ptyxisWindow)

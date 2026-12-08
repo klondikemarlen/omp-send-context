@@ -12,11 +12,12 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
     throw new Error("Select text before sending context to OMP.")
   }
 
-  const boundedSelectionText =
-    selectionText.length > MAX_SELECTION_LENGTH
-      ? `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
-      : selectionText
-  const applicationName = sanitizeMetadata(application, "unknown application")
+  let boundedSelectionText = selectionText
+  if (selectionText.length > MAX_SELECTION_LENGTH) {
+    boundedSelectionText = `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
+  }
+
+  const sanitizedApplicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
 
   return {
@@ -24,11 +25,11 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
     source: "ptyxis",
     prompt: formatPrompt({
       selectionText: boundedSelectionText,
-      application: applicationName,
+      application: sanitizedApplicationName,
       windowTitle: sanitizedWindowTitle,
     }),
     metadata: {
-      application: applicationName,
+      application: sanitizedApplicationName,
       title: sanitizedWindowTitle,
     },
   }
@@ -36,6 +37,7 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
 
 export function formatPrompt({ selectionText, application: applicationName, windowTitle }) {
   const selectionFence = createSelectionFence(selectionText)
+
   return [
     "# OMP Agent Handoff",
     "## Ptyxis terminal",
@@ -52,18 +54,16 @@ function createSelectionFence(selectionText) {
     (longestRun, backtickRun) => Math.max(longestRun, backtickRun.length),
     0
   )
+
   return "`".repeat(Math.max(3, longestBacktickRun + 1))
 }
 
 function sanitizeMetadata(value, fallback) {
-  if (typeof value !== "string") {
-    return fallback
-  }
+  if (typeof value !== "string") return fallback
 
   const cleanedText = value.replace(/[\u0000-\u001f\u007f]/g, " ").trim()
-  if (!cleanedText) {
-    return fallback
-  }
+
+  if (!cleanedText) return fallback
 
   return cleanedText.slice(0, MAX_METADATA_LENGTH)
 }

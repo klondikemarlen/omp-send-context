@@ -23,7 +23,8 @@ const FIREFOX_APPLICATION_IDS = new Set([
 Gio._promisify(Gio.DBusConnection.prototype, "call")
 
 export function isFirefoxApplication(applicationId) {
-  return FIREFOX_APPLICATION_IDS.has(applicationId?.toLowerCase().replace(/\.desktop$/, ""))
+  const normalizedApplicationId = applicationId?.toLowerCase().replace(/\.desktop$/, "")
+  return FIREFOX_APPLICATION_IDS.has(normalizedApplicationId)
 }
 
 export async function handoffFirefoxContext({ isCurrent, cancellable }) {
@@ -41,12 +42,7 @@ export async function handoffFirefoxContext({ isCurrent, cancellable }) {
   const request = new GLib.Variant("(s)", [GLib.uuid_string_random()])
   const callFirefox = (method) => call(firefox, method, request, "(b)")
 
-  let ready
-  try {
-    ready = await callFirefox("Prepare")
-  } catch {
-    throw new Error("Firefox did not respond. Check the desktop handoff connection in Firefox.")
-  }
+  const ready = await prepareFirefoxHandoff(callFirefox)
   if (!isCurrent()) return
 
   if (!ready) {
@@ -60,6 +56,18 @@ export async function handoffFirefoxContext({ isCurrent, cancellable }) {
     throw new Error("The Firefox desktop connection changed before context could be sent.")
   }
 
+  await commitFirefoxHandoff(callFirefox)
+}
+
+async function prepareFirefoxHandoff(callFirefox) {
+  try {
+    return await callFirefox("Prepare")
+  } catch {
+    throw new Error("Firefox did not respond. Check the desktop handoff connection in Firefox.")
+  }
+}
+
+async function commitFirefoxHandoff(callFirefox) {
   try {
     if (await callFirefox("Commit")) return
   } catch (error) {
