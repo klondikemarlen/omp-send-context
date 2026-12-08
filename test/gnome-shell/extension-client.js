@@ -7,6 +7,7 @@ import { SelectionCapture } from "../../gnome-shell/selection.js"
 import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
 import { startFirefoxService } from "./firefox-service.js"
 
+const DESKTOP_ACCELERATOR = "<Ctrl><Shift>j"
 const action = ARGV[0]
 const [, extensionSourceBytes] = GLib.file_get_contents(ARGV[1])
 const extensionSource = new TextDecoder().decode(extensionSourceBytes)
@@ -36,7 +37,7 @@ const loggedErrors = []
 const extensionConsole = {
   error: (...values) => loggedErrors.push(values.join(" ")),
 }
-let keybindingCallback
+let keybinding
 const browserWindow = JSON.parse(ARGV[2] ?? "null")
 const desktopCalls = []
 let clipboardReads = 0
@@ -66,12 +67,18 @@ const St = {
 const Main = {
   sessionMode: { ...createSignals(), isLocked: false, isGreeter: false },
   wm: {
-    addKeybinding: (_name, _settings, _flags, _modes, callback) => {
-      keybindingCallback = callback
+    addKeybinding(name, settings, _flags, _modes, callback) {
+      keybinding = {
+        name,
+        settings,
+        callback,
+      }
       return 1
     },
-    removeKeybinding: () => {
-      keybindingCallback = null
+    removeKeybinding(name) {
+      if (keybinding?.name === name) {
+        keybinding = null
+      }
     },
   },
   notify: (_title, message) => notifications.push(message),
@@ -82,7 +89,12 @@ class Extension {
   getSettings() {
     return {
       ...createSignals(),
-      get_strv: () => ["code.desktop", "devin-desktop.desktop"],
+      get_strv(key) {
+        if (key === "desktop-shortcut") return [DESKTOP_ACCELERATOR]
+        if (key === "blocked-applications") return ["code.desktop", "devin-desktop.desktop"]
+
+        throw new Error(`Unknown GNOME setting: ${key}`)
+      },
     }
   }
 }
@@ -134,8 +146,26 @@ if (browserWindow) {
   print(JSON.stringify({ notifications, loggedErrors }))
 }
 
+function shortcutCallbackFor(accelerator) {
+  if (!keybinding) return
+
+  const { name, settings, callback } = keybinding
+  if (settings.get_strv(name).includes(accelerator)) {
+    return callback
+  }
+}
+
+function pressRegisteredShortcut(accelerator) {
+  const onShortcut = shortcutCallbackFor(accelerator)
+  if (!onShortcut) {
+    throw new Error(`No GNOME shortcut is registered for ${accelerator}`)
+  }
+
+  return onShortcut()
+}
+
 async function runPtyxisShortcut(action) {
-  const capture = keybindingCallback()
+  const capture = pressRegisteredShortcut(DESKTOP_ACCELERATOR)
 
   if (action === "stale-read-failure") {
     await Promise.resolve()
@@ -183,7 +213,7 @@ async function runDesktopShortcut(action) {
     if (method === "Commit") {
       if (action === "overlapping-press" && !alreadyPressedAgain) {
         alreadyPressedAgain = true
-        overlappingPresses.push(keybindingCallback())
+        overlappingPresses.push(pressRegisteredShortcut(DESKTOP_ACCELERATOR))
       } else if (action === "commit-declined") {
         invocation.return_dbus_error(
           "io.github.klondikemarlen.OmpSendContext.Firefox.Declined",
@@ -224,7 +254,7 @@ async function runDesktopShortcut(action) {
   }
 
   try {
-    await keybindingCallback?.()
+    await shortcutCallbackFor(DESKTOP_ACCELERATOR)?.()
     await Promise.all(overlappingPresses)
   } finally {
     for (const service of services) {

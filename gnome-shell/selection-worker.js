@@ -157,7 +157,7 @@ function queueUniqueChildren(parent, pending, queuedParents, remainingLinks) {
 
   for (let index = childCount - 1; index >= 0; index--) {
     const child = parent.node.get_child_at_index(index)
-    if (!child) continue
+    if (!child) throw new CaptureRefusal("accessibility-error")
 
     // Writer can list the same accessible twice beneath the same parent.
     // Only identical objects with the same live parent are aliases; every
