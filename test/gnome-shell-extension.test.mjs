@@ -45,15 +45,16 @@ const editorWindow = {
 function createSignals() {
   const callbacks = new Map()
   return {
-    connect(signal, callback) {
-      callbacks.set(signal, callback)
-      return signal
+    connectObject(signal, callback, owner) {
+      callbacks.set(owner, { signal, callback })
     },
-    disconnect(signal) {
-      callbacks.delete(signal)
+    disconnectObject(owner) {
+      callbacks.delete(owner)
     },
     emit(signal) {
-      callbacks.get(signal)?.()
+      for (const subscription of callbacks.values()) {
+        if (subscription.signal === signal) subscription.callback()
+      }
     },
   }
 }
