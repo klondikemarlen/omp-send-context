@@ -80,16 +80,16 @@ function findApplication(pid) {
 
 function findFocusedText(application, { pid, title }) {
   const pending = [makeSearchEntry(application, null, null)]
+  const queuedParents = new Map([[application, null]])
   const menuGuards = []
   let activeWindow
   let focused
-  let visited = 0
+  let remainingLinks = MAX_NODES - 1
 
   while (pending.length > 0) {
     const entry = pending.pop()
     const { node, parent } = entry
-    visited++
-    if (!node || node.get_process_id() !== pid) continue
+    if (node.get_process_id() !== pid) continue
 
     // Writer exposes its focused paragraph below a managed document. The bulk
     // cache does not consistently carry the live focus state of managed children.
@@ -111,34 +111,69 @@ function findFocusedText(application, { pid, title }) {
 
     if (entry.window && shouldSkipMenuItems(entry, states, menuGuards)) continue
 
-    if (entry.window && states.contains(Atspi.StateType.FOCUSED) && node.get_text_iface()) {
+    if (entry.window && hasFocusedText(entry, states)) {
       if (focused) throw new CaptureRefusal("ambiguous-focus")
 
       focused = entry
     }
 
     entry.managesDescendants = states.contains(Atspi.StateType.MANAGES_DESCENDANTS)
-    const availableNodes = MAX_NODES - visited - pending.length
-    queueChildren(entry, pending, availableNodes)
+    remainingLinks -= queueUniqueChildren(entry, pending, queuedParents, remainingLinks)
   }
   if (!focused) throw new CaptureRefusal("focused-text-not-found")
 
   return { focused, menuGuards }
 }
 
+function hasFocusedText(entry, states) {
+  const { node, parent, role } = entry
+  if (states.contains(Atspi.StateType.FOCUSED)) return Boolean(node.get_text_iface())
+  if (role !== Atspi.Role.PARAGRAPH || parent?.role !== Atspi.Role.DOCUMENT_TEXT) return false
+  if (!parent.managesDescendants) return false
+
+  const text = node.get_text_iface()
+  if (!text) return false
+
+  // Writer lazily initializes the accessible paragraph's cursor metadata when
+  // the offset is queried. A caret alone is not proof that the widget has focus.
+  if (Text.get_caret_offset.call(text) < 0) return false
+
+  node.clear_cache_single()
+  const currentStates = node.get_state_set()
+  return (
+    currentStates.contains(Atspi.StateType.FOCUSED) &&
+    !currentStates.contains(Atspi.StateType.DEFUNCT)
+  )
+}
+
 function makeSearchEntry(node, parent, window) {
   return { node, parent, window, role: null, managesDescendants: false }
 }
 
-function queueChildren(parent, pending, availableNodes) {
+function queueUniqueChildren(parent, pending, queuedParents, remainingLinks) {
   const childCount = parent.node.get_child_count()
-  if (childCount > availableNodes) throw new CaptureRefusal("search-limit")
+  if (childCount > remainingLinks) throw new CaptureRefusal("search-limit")
   if (childCount < 0) throw new CaptureRefusal("accessibility-error")
 
   for (let index = childCount - 1; index >= 0; index--) {
     const child = parent.node.get_child_at_index(index)
+    if (!child) continue
+
+    // Writer can list the same accessible twice beneath the same parent.
+    // Only identical objects with the same live parent are aliases; every
+    // child link still counts against the search budget.
+    if (queuedParents.has(child)) {
+      if (queuedParents.get(child) !== parent.node || child.get_parent() !== parent.node) {
+        throw new CaptureRefusal("ambiguous-focus")
+      }
+      continue
+    }
+
+    queuedParents.set(child, parent.node)
     pending.push(makeSearchEntry(child, parent, parent.window))
   }
+
+  return childCount
 }
 
 function isWindowRole(role) {

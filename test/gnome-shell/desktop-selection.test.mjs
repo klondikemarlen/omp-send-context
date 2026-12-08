@@ -198,7 +198,7 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
     // Assert
     assert.equal(result.delivered, false)
     assert.equal(result.sent.length, 1)
-    assert.match(result.stderr, /selection capture refused \(bridge-send-failed\)/)
+    assert.match(result.stderr, /desktop handoff unconfirmed \(bridge-send-failed\)/)
     assert.doesNotMatch(result.stderr, /private-bridge-token/)
   })
 })
