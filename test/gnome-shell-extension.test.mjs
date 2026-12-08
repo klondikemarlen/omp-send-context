@@ -373,6 +373,7 @@ test("when focus becomes null, disabling leaves no listener that can grab the sh
 test("when the extension is disabled while Ptyxis holds the shortcut, it releases the key grab", (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
+  harness.setFocus(ptyxisWindow)
   harness.enable()
   const shortcutBeforeDisable = harness.shortcut
 
