@@ -1,0 +1,1 @@
+export const MAX_SELECTION_LENGTH = 128 * 1024

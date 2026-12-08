@@ -17,7 +17,7 @@ If you switch tabs in the same Firefox window before the handoff is committed, F
 
 ## Send a desktop application selection (candidate)
 
-With OMP Send Context 2.11.0 or later loaded in OMP, select text in an eligible application such as LibreOffice Writer or GNOME Text Editor, then press the configured shortcut once. Keep the window focused. On success the prompt contains a **GNOME desktop application** handoff. The companion does not use the clipboard for these applications. If accessibility cannot supply a stable selection, it sends nothing, shows no error banner, and records a diagnostic reason without the selected text or window title.
+This candidate was tested with OMP Send Context 2.11.0 loaded in OMP. Select text in LibreOffice Writer or GNOME Text Editor, keep the window focused, and press the configured shortcut once. On success the prompt contains a **GNOME desktop application** handoff. The companion does not use the clipboard for these applications. If accessibility cannot supply a stable selection, it sends nothing, shows no error banner, and records a diagnostic reason without the selected text or window title.
 
 The `blocked-applications` GSettings key contains exact desktop IDs (for example, `code.desktop`). Adding an application releases the shortcut there, even if its window is already focused. This list governs generic capture only; Firefox and Ptyxis retain their dedicated routes.
 

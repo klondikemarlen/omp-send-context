@@ -1,6 +1,8 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 
+import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
+
 const CAPTURE_TIMEOUT_MS = 2500
 const MAX_OUTPUT_LENGTH = 2 * 1024 * 1024
 
@@ -102,11 +104,21 @@ function parseWorkerOutput(stdout) {
     return { reason: "invalid-worker-output" }
   }
 
-  if (WORKER_REFUSAL_REASONS.has(output?.reason) && output.text === undefined) {
+  if (
+    WORKER_REFUSAL_REASONS.has(output?.reason) &&
+    output.text === undefined &&
+    output.truncated === undefined
+  ) {
     return { reason: output.reason }
   }
-  if (output?.reason === undefined && typeof output?.text === "string" && output.text.trim()) {
-    return { text: output.text }
+  if (
+    output?.reason === undefined &&
+    typeof output?.truncated === "boolean" &&
+    typeof output?.text === "string" &&
+    output.text.length <= MAX_SELECTION_LENGTH &&
+    output.text.trim()
+  ) {
+    return { text: output.text, truncated: output.truncated }
   }
 
   return { reason: "invalid-worker-output" }

@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { createDesktopEnvelope } from "#root/gnome-shell/context.js"
+import { MAX_SELECTION_LENGTH } from "#root/gnome-shell/selection-limits.js"
 
 const workerPath = fileURLToPath(import.meta.resolve("#root/gnome-shell/selection-worker.js"))
 const workerSource = await readFile(workerPath, "utf8")
@@ -11,6 +11,7 @@ const runWorker = Function(
   "Atspi",
   "Gio",
   "GioUnix",
+  "MAX_SELECTION_LENGTH",
   "print",
   workerSource.replace(/^import .*$/gm, "")
 )
@@ -143,7 +144,7 @@ function captureSelection(children) {
   }
   const GioUnix = { InputStream: class {} }
   let result
-  runWorker(Atspi, Gio, GioUnix, (value) => {
+  runWorker(Atspi, Gio, GioUnix, MAX_SELECTION_LENGTH, (value) => {
     result = JSON.parse(value)
   })
   return result
@@ -182,7 +183,10 @@ test("when a caret query exposes Writer paragraph focus beside large closed menu
   const result = captureSelection([menuBar, document])
 
   // Assert
-  assert.deepEqual(result, { text: "capture selected" })
+  assert.deepEqual(result, {
+    text: "capture selected",
+    truncated: false,
+  })
 })
 
 test("when Writer advertises the identical accessibility branch twice, one selected range is returned", () => {
@@ -198,7 +202,10 @@ test("when Writer advertises the identical accessibility branch twice, one selec
   const result = captureSelection([contentPanel, contentPanel])
 
   // Assert
-  assert.deepEqual(result, { text: "selected" })
+  assert.deepEqual(result, {
+    text: "selected",
+    truncated: false,
+  })
 })
 
 test("when repeated accessibility links exceed the search budget, identical nodes do not bypass the limit", () => {
@@ -362,11 +369,12 @@ test("when text changes at unchanged selected offsets, an inconsistent capture i
   assert.deepEqual(result, { reason: "selection-changed" })
 })
 
-test("when an exact-limit first range leaves more selected text, the handoff marks truncation", () => {
+test("when an exact-limit range leaves more selected text, the worker flags truncation without adding text", () => {
   // Arrange
   const limit = 128 * 1024
+  const boundedText = "a".repeat(limit)
   const paragraph = selectedText({
-    text: `${"a".repeat(limit)}second`,
+    text: `${boundedText}second`,
     ranges: [
       [0, limit],
       [limit, limit + 6],
@@ -375,13 +383,29 @@ test("when an exact-limit first range leaves more selected text, the handoff mar
 
   // Act
   const result = captureSelection([paragraph])
-  const envelope = createDesktopEnvelope({
-    selectionText: result.text,
-    application: "org.gnome.TextEditor.desktop",
-    windowTitle: WINDOW_TITLE,
-  })
 
   // Assert
-  assert.match(envelope.prompt, /\[selection truncated\]/)
-  assert.doesNotMatch(envelope.prompt, /second/)
+  assert.deepEqual(result, {
+    text: boundedText,
+    truncated: true,
+  })
+})
+
+test("when all selected text fits exactly at the limit, the worker does not flag truncation", () => {
+  // Arrange
+  const limit = 128 * 1024
+  const boundedText = "a".repeat(limit)
+  const paragraph = selectedText({
+    text: boundedText,
+    ranges: [[0, limit]],
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, {
+    text: boundedText,
+    truncated: false,
+  })
 })
