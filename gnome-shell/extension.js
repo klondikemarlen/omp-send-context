@@ -46,7 +46,9 @@ class ShortcutSession {
 
     this.focusChangedId = global.display.connect("notify::focus-window", refresh)
     this.sessionModeChangedId = Main.sessionMode.connect("updated", refresh)
-    this.blocklistChangedId = this.settings.connect(`changed::${BLOCKED_APPLICATIONS}`, refresh)
+    this.blocklistChangedId = this.settings.connect(`changed::${BLOCKED_APPLICATIONS}`, () =>
+      this.syncShortcut()
+    )
     this.syncShortcut()
   }
 
@@ -111,10 +113,11 @@ class ShortcutSession {
     const application = this.focusedApplication()
     if (!application) return
 
-    const { focusGeneration } = this
+    const { focusGeneration, shortcutCallback } = this
     const isCurrent = () =>
       !this.closed &&
       this.focusGeneration === focusGeneration &&
+      this.shortcutCallback === shortcutCallback &&
       global.display.focus_window === sourceWindow &&
       isDesktopUnlocked()
 

@@ -1,10 +1,11 @@
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 import test from "node:test"
+import { fileURLToPath } from "node:url"
 
 import { createDesktopEnvelope } from "#root/gnome-shell/context.js"
 
-const workerPath = new URL(import.meta.resolve("#root/gnome-shell/selection-worker.js"))
+const workerPath = fileURLToPath(import.meta.resolve("#root/gnome-shell/selection-worker.js"))
 const workerSource = await readFile(workerPath, "utf8")
 const runWorker = Function(
   "Atspi",

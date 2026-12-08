@@ -471,7 +471,26 @@ test("when a removed callback arrives after focus returns, only the current bind
   assert.equal(harness.messages.length, 1)
 })
 
-test("blocking the focused desktop application immediately releases its shortcut", async (t) => {
+test("when the blocklist changes during a Ptyxis capture, the pending selection still sends", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.extension.enable()
+  harness.replyToClipboard = false
+  const pending = harness.shortcut()
+
+  // Act
+  harness.setBlockedApplications(["org.gnome.TextEditor.desktop"])
+  harness.clipboardCallback(null, "pending terminal selection")
+  await pending
+
+  // Assert
+  assert.equal(harness.messages.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.match(envelope.prompt, /pending terminal selection/)
+})
+
+test("when the focused desktop application is blocked, its shortcut is released immediately", async (t) => {
+  // Arrange
   const harness = createExtensionHarness(t)
   harness.setFocus({
     get_gtk_application_id: () => "org.gnome.TextEditor",
@@ -483,9 +502,11 @@ test("blocking the focused desktop application immediately releases its shortcut
   harness.extension.enable()
   const previousShortcut = harness.shortcut
 
+  // Act
   harness.setBlockedApplications(["org.gnome.TextEditor.desktop"])
   await previousShortcut()
 
+  // Assert
   assert.equal(harness.shortcut, undefined)
   assert.deepEqual(harness.messages, [])
   assert.deepEqual(harness.notifications, [])
