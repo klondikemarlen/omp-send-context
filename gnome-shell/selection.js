@@ -41,9 +41,10 @@ export class SelectionCapture {
       return { reason: "worker-start-failed" }
     }
 
+    const cancellable = new Gio.Cancellable()
     const job = {
       process,
-      cancellable: new Gio.Cancellable(),
+      cancellable,
     }
     this.jobs.add(job)
 
