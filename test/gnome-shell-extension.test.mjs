@@ -261,9 +261,9 @@ function createExtensionHarness(t) {
 test("when enabled and a Ptyxis selection is sent, the bridge receives it", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
+  harness.enable()
 
   // Act
-  harness.enable()
   harness.shortcut()
   await new Promise((resolve) => setImmediate(resolve))
 
