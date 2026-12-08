@@ -23,16 +23,24 @@ export default class OmpSendContextExtension extends Extension {
       isSending: false,
     }
 
-    captureSession.focusChangedId = global.display.connect("notify::focus-window", () => {
-      captureSession.captureGeneration += 1
-      this.#updateShortcutForFocus(captureSession)
-    })
-    captureSession.sessionModeChangedId = Main.sessionMode.connect("updated", () => {
-      if (!isDesktopUnlocked()) {
+    global.display.connectObject(
+      "notify::focus-window",
+      () => {
         captureSession.captureGeneration += 1
-      }
-      this.#updateShortcutForFocus(captureSession)
-    })
+        this.#updateShortcutForFocus(captureSession)
+      },
+      this
+    )
+    Main.sessionMode.connectObject(
+      "updated",
+      () => {
+        if (!isDesktopUnlocked()) {
+          captureSession.captureGeneration += 1
+        }
+        this.#updateShortcutForFocus(captureSession)
+      },
+      this
+    )
 
     this.captureSession = captureSession
     this.#updateShortcutForFocus(captureSession)
@@ -43,8 +51,8 @@ export default class OmpSendContextExtension extends Extension {
 
     this.captureSession = null
     captureSession.releaseShortcut?.()
-    global.display.disconnect(captureSession.focusChangedId)
-    Main.sessionMode.disconnect(captureSession.sessionModeChangedId)
+    global.display.disconnectObject(this)
+    Main.sessionMode.disconnectObject(this)
     captureSession.cancellable.cancel()
     captureSession.bridge.close()
   }
