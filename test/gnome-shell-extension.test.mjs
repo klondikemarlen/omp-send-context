@@ -370,16 +370,17 @@ test("when focus becomes null, disabling leaves no listener that can grab the sh
   assert.equal(harness.shortcut, undefined)
 })
 
-test("disabling while Ptyxis holds the shortcut releases the key grab", (t) => {
+test("when the extension is disabled while Ptyxis holds the shortcut, it releases the key grab", (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
   harness.enable()
-  assert.equal(typeof harness.shortcut, "function")
+  const shortcutBeforeDisable = harness.shortcut
 
   // Act
   harness.disable()
 
   // Assert
+  assert.equal(typeof shortcutBeforeDisable, "function")
   assert.equal(harness.shortcut, undefined)
 })
 
