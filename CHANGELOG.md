@@ -22,6 +22,13 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## GNOME Shell companion v13
+
+[Submitted December 7, 2026](https://extensions.gnome.org/review/79605/) · [Previous public version: v10](https://extensions.gnome.org/review/79349)
+
+- Leave Preferences open while changing the shortcut in another settings client. The displayed binding and **Clear** button now update without reopening the window.
+- Compared with v10, v13 also includes the [Firefox handoff, setup requirements and staged update instructions from v12](#gnome-shell-companion-v12). No new binding is required.
+
 ## GNOME Shell companion v12
 
 [Submitted December 7, 2026](https://extensions.gnome.org/review/79604/) · [Previous public version: v10](https://extensions.gnome.org/review/79349)

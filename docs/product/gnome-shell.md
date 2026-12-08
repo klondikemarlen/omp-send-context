@@ -4,7 +4,7 @@ The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10
 
 The published v8 and v10 companions capture only from Ptyxis. Use the Firefox add-on for browser selections and the editor integration for VS Code and Devin.
 
-[Version 12 release notes](/CHANGELOG.md#gnome-shell-companion-v12) cover the Firefox handoff and shortcut preferences. GNOME [received v12 for review](https://extensions.gnome.org/review/79604/); it superseded [the v11 submission](https://extensions.gnome.org/review/79601). Submission is not approval.
+[Version 13 release notes](/CHANGELOG.md#gnome-shell-companion-v13) cover live shortcut updates in Preferences and the Firefox handoff. GNOME [received v13 for review](https://extensions.gnome.org/review/79605/); it superseded [the v12 submission](https://extensions.gnome.org/review/79604/). Submission is not approval.
 
 ## Install
 
