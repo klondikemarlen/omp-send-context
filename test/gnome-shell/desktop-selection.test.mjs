@@ -45,8 +45,9 @@ async function createWorker(t, { output, exitStatus = 0, delayMs = 0 }) {
   return { directory, launchesPath }
 }
 
-async function runDelivery({ directory, launchesPath }, scenario = "normal") {
-  const { stdout, stderr } = await runGjs("gjs", ["-m", fixture, directory, scenario], {
+async function runDelivery({ directory, launchesPath }, faults = {}) {
+  const args = ["-m", fixture, directory, JSON.stringify(faults)]
+  const { stdout, stderr } = await runGjs("gjs", args, {
     timeout: 5000,
   })
   const launches = await readFile(launchesPath)
@@ -95,8 +96,19 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
     const result = await runDelivery(worker)
 
     // Assert
-    assert.ok(
-      result.sent[0].prompt.endsWith(`\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`)
+    assert.equal(result.delivered, true)
+    assert.equal(result.sent.length, 1)
+    assert.equal(
+      result.sent[0].prompt,
+      [
+        "# OMP Agent Handoff",
+        "## GNOME desktop application",
+        "- Application: org.gnome.TextEditor.desktop",
+        "- Window: Private Document",
+        "## Selected text",
+        `\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\``,
+        "",
+      ].join("\n\n")
     )
   })
 
@@ -220,12 +232,14 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
         truncated: false,
       },
     })
+    const faults = { focusChangesDuringRead: true }
 
     // Act
-    const result = await runDelivery(worker, "focus-changed")
+    const result = await runDelivery(worker, faults)
 
     // Assert
     assert.equal(result.delivered, false)
+    assert.equal(result.bridgeReads, 1)
     assert.deepEqual(result.sent, [])
     assert.match(result.stderr, /selection capture refused \(focus-changed\)/)
   })
@@ -238,12 +252,14 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
         truncated: false,
       },
     })
+    const faults = { bridgeReadError: "private-bridge-token" }
 
     // Act
-    const result = await runDelivery(worker, "bridge-state-failure")
+    const result = await runDelivery(worker, faults)
 
     // Assert
     assert.equal(result.delivered, false)
+    assert.equal(result.bridgeReads, 1)
     assert.deepEqual(result.sent, [])
     assert.match(result.stderr, /selection capture refused \(bridge-state-unavailable\)/)
     assert.doesNotMatch(result.stderr, /private-bridge-token/)
@@ -257,9 +273,10 @@ describe("GNOME generic selection delivery in GJS", { skip: !hasGjs, timeout: 60
         truncated: false,
       },
     })
+    const faults = { bridgeSendError: "private-bridge-token" }
 
     // Act
-    const result = await runDelivery(worker, "bridge-send-failure")
+    const result = await runDelivery(worker, faults)
 
     // Assert
     assert.equal(result.delivered, false)

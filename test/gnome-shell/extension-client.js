@@ -1,11 +1,12 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import { OmpBridgeClient } from "../../gnome-shell/bridge.js"
-import { createEnvelope, isPtyxisApplication } from "../../gnome-shell/context.js"
+import { createEnvelope } from "../../gnome-shell/context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "../../gnome-shell/firefox.js"
 import { SelectionCapture } from "../../gnome-shell/selection.js"
 import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
 import { startFirefoxService } from "./firefox-service.js"
+import { createSignals } from "./signals.js"
 
 const DESKTOP_ACCELERATOR = "<Ctrl><Shift>j"
 const action = ARGV[0]
@@ -22,7 +23,6 @@ const createExtension = Function(
   "Extension",
   "OmpBridgeClient",
   "createEnvelope",
-  "isPtyxisApplication",
   "handoffFirefoxContext",
   "isFirefoxApplication",
   "SelectionCapture",
@@ -87,8 +87,9 @@ class Extension {
   path = GLib.path_get_dirname(ARGV[1])
 
   getSettings() {
+    const settingsSignals = createSignals()
     return {
-      ...createSignals(),
+      ...settingsSignals,
       get_strv(key) {
         if (key === "desktop-shortcut") return [DESKTOP_ACCELERATOR]
         if (key === "blocked-applications") return ["code.desktop", "devin-desktop.desktop"]
@@ -123,7 +124,6 @@ const ExtensionClass = createExtension(
   Extension,
   OmpBridgeClient,
   createEnvelope,
-  isPtyxisApplication,
   handoffFirefoxContext,
   isFirefoxApplication,
   SelectionCapture,
@@ -273,23 +273,6 @@ function changeFocus(window) {
 function changeLock(isLocked) {
   Main.sessionMode.isLocked = isLocked
   Main.sessionMode.emit("updated")
-}
-
-function createSignals() {
-  const callbacks = new Map()
-  return {
-    connectObject(signal, callback, owner) {
-      callbacks.set(owner, { signal, callback })
-    },
-    disconnectObject(owner) {
-      callbacks.delete(owner)
-    },
-    emit(signal) {
-      for (const subscription of callbacks.values()) {
-        if (subscription.signal === signal) subscription.callback()
-      }
-    },
-  }
 }
 
 async function waitForTeardownSignal() {

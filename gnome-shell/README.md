@@ -25,7 +25,9 @@ The `blocked-applications` GSettings key contains exact desktop IDs (for example
 
 The companion runs in GNOME Shell’s GJS runtime. A short-lived GJS worker performs synchronous accessibility reads outside the compositor. Shell can stop that worker on timeout or disable without freezing the desktop.
 
-Firefox owns its selected text, tab identity and delivery. The Shell asks one connected receiver to prepare and commit a handoff while the original window remains focused. No clipboard or accessibility fallback runs in Firefox. For desktop selections:
+Firefox owns its selected text, tab identity and delivery. Shell asks one connected receiver to prepare and commit a handoff while the original window remains focused. If the receiver refuses, Shell does not try the clipboard or accessibility. After a commit, if native delivery fails, the Firefox add-on tries to copy the handoff to the clipboard so the user can paste it into OMP.
+
+For desktop selections:
 
 - `extension.js` owns GNOME Shell lifecycle and focused-window interaction, including the user-invoked shortcut and notification.
 - `context.js` shapes Ptyxis and generic desktop handoffs without attributing one source’s selection to another.

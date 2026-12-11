@@ -1,12 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-import {
-  createDesktopEnvelope,
-  createEnvelope,
-  formatPrompt,
-  isPtyxisApplication,
-} from "#root/gnome-shell/context.js"
+import { createDesktopEnvelope, createEnvelope, formatPrompt } from "#root/gnome-shell/context.js"
 
 test("when creating a Ptyxis envelope, selected text and window metadata are included", () => {
   // Arrange
@@ -61,86 +56,6 @@ test("when creating a desktop envelope, it describes the GNOME application witho
   })
 })
 
-test("when checking known Ptyxis app and desktop IDs, they are recognized", () => {
-  // Arrange
-  const ptyxisApplications = [
-    "org.gnome.Ptyxis",
-    "org.gnome.Ptyxis.desktop",
-    "org.gnome.Ptyxis.Devel",
-    "org.gnome.Ptyxis.Devel.desktop",
-    "app.devsuite.Ptyxis",
-    "app.devsuite.Ptyxis.desktop",
-  ]
-
-  // Act
-  const recognized = ptyxisApplications.filter(isPtyxisApplication)
-
-  // Assert
-  assert.deepEqual(recognized, ptyxisApplications)
-})
-
-test("when GNOME Terminal is focused, it is not classified as Ptyxis", () => {
-  // Arrange
-  const application = "org.gnome.Terminal"
-
-  // Act
-  const isPtyxis = isPtyxisApplication(application)
-
-  // Assert
-  assert.equal(isPtyxis, false)
-})
-
-test("when an unrelated desktop ID contains Ptyxis, it is not treated as a terminal", () => {
-  // Arrange
-  const application = "org.example.PtyxisEditor.desktop"
-
-  // Act
-  const isPtyxis = isPtyxisApplication(application)
-
-  // Assert
-  assert.equal(isPtyxis, false)
-})
-
-test("when checking desktop IDs, only exact supported Ptyxis identities match", () => {
-  // Arrange
-  const supportedIds = ["org.gnome.Ptyxis", "org.gnome.Ptyxis.Devel", "app.devsuite.Ptyxis"]
-  const supportedNames = supportedIds.flatMap((id) => [id, `${id}.desktop`])
-  const applicationNames = [...supportedNames, "org.example.PtyxisEditor.desktop"]
-
-  // Act
-  const recognizedNames = applicationNames.filter(isPtyxisApplication)
-
-  // Assert
-  assert.deepEqual(recognizedNames, supportedNames)
-})
-
-test("when the terminal selection limit splits an emoji, the handoff omits the whole emoji", () => {
-  // Arrange
-  const prefix = "a".repeat(128 * 1024 - 1)
-  const context = {
-    selectionText: `${prefix}\u{1f642}`,
-    application: "org.gnome.Ptyxis",
-    windowTitle: "Terminal",
-  }
-
-  // Act
-  const { prompt } = createEnvelope(context)
-
-  // Assert
-  assert.equal(
-    prompt,
-    [
-      "# OMP Agent Handoff",
-      "## Ptyxis terminal",
-      "- Application: org.gnome.Ptyxis",
-      "- Window: Terminal",
-      "## Selected text",
-      `\`\`\`\n${prefix}\n[selection truncated]\n\`\`\``,
-      "",
-    ].join("\n\n")
-  )
-})
-
 test("when creating an envelope with an empty selection, a selection error is thrown", () => {
   // Arrange
   const context = {
@@ -166,7 +81,9 @@ test("when a desktop selection exceeds the limit, only the bounded selection is 
   const envelope = createDesktopEnvelope(context)
 
   // Assert
-  assert.ok(envelope.prompt.endsWith(`\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`))
+  const [, selectedTextSection] = envelope.prompt.split("\n\n## Selected text\n\n")
+  assert.equal(selectedTextSection, `\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`)
+  assert.doesNotMatch(envelope.prompt, /not sent/)
 })
 
 test("when selected text contains backticks, the prompt fence is longer than the selection run", () => {

@@ -2,11 +2,6 @@ import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
 
 const MAX_METADATA_LENGTH = 256
 
-const PTYXIS_APPLICATION_IDS = new Set([
-  "org.gnome.Ptyxis",
-  "org.gnome.Ptyxis.Devel",
-  "app.devsuite.Ptyxis",
-])
 const PTYXIS_CONTEXT = {
   source: "ptyxis",
   heading: "Ptyxis terminal",
@@ -14,13 +9,6 @@ const PTYXIS_CONTEXT = {
 const DESKTOP_CONTEXT = {
   source: "gnome",
   heading: "GNOME desktop application",
-}
-
-export function isPtyxisApplication(application) {
-  if (typeof application !== "string") return false
-
-  const applicationId = application.replace(/\.desktop$/, "")
-  return PTYXIS_APPLICATION_IDS.has(applicationId)
 }
 
 export function createEnvelope(context) {
