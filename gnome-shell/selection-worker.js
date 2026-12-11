@@ -80,7 +80,8 @@ function findApplication(pid) {
 }
 
 function findFocusedText(application, { pid, title }) {
-  const pending = [makeSearchEntry(application, null, null)]
+  const applicationEntry = makeSearchEntry(application, null, null)
+  const pending = [applicationEntry]
   const queuedParents = new Map([[application, null]])
   const menuGuards = []
   let activeWindow
@@ -282,7 +283,17 @@ function readBoundedSelection(text, ranges) {
     const selectedText = Text.get_text.call(text, range.start, end)
     if (typeof selectedText !== "string") throw new CaptureRefusal("selection-unavailable")
 
-    const boundedText = selectedText.slice(0, remaining)
+    let boundedText = selectedText
+    if (selectedText.length > remaining) {
+      // AT-SPI offsets count code points; the handoff limit counts UTF-16 units.
+      let cutoff = remaining
+      const lastCodeUnit = selectedText.charCodeAt(cutoff - 1)
+      if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) cutoff -= 1
+      if (cutoff === 0) return { chunks, truncated: true }
+
+      boundedText = selectedText.slice(0, cutoff)
+    }
+
     chunks.push({ start: range.start, end, text: boundedText })
     remaining -= boundedText.length + 1
     if (end < range.end || boundedText.length < selectedText.length) {

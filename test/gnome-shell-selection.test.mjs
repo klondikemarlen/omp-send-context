@@ -95,7 +95,7 @@ class SelectionText {
 
   get_text(start, end) {
     this.onRead?.(this, ++this.reads)
-    return this.text.slice(start, end)
+    return Array.from(this.text).slice(start, end).join("")
   }
 }
 
@@ -135,10 +135,11 @@ function captureSelection(children) {
     Role,
     get_desktop: () => desktop,
   }
+  const requestLine = JSON.stringify({ pid: WINDOW_PID, title: WINDOW_TITLE })
   const Gio = {
     DataInputStream: class {
       read_line_utf8() {
-        return [JSON.stringify({ pid: WINDOW_PID, title: WINDOW_TITLE })]
+        return [requestLine]
       }
     },
   }
@@ -407,5 +408,46 @@ test("when all selected text fits exactly at the limit, the worker does not flag
   assert.deepEqual(result, {
     text: boundedText,
     truncated: false,
+  })
+})
+
+test("when the handoff limit falls inside an emoji, the worker omits the whole emoji", () => {
+  // Arrange
+  const limit = 128 * 1024
+  const boundedText = "a".repeat(limit - 1)
+  const paragraph = selectedText({
+    text: `${boundedText}🙂`,
+    ranges: [[0, limit]],
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, {
+    text: boundedText,
+    truncated: true,
+  })
+})
+
+test("when a later range cannot fit its first character, the worker omits its separator", () => {
+  // Arrange
+  const limit = 128 * 1024
+  const boundedText = "a".repeat(limit - 2)
+  const paragraph = selectedText({
+    text: `${boundedText}🙂`,
+    ranges: [
+      [0, limit - 2],
+      [limit - 2, limit - 1],
+    ],
+  })
+
+  // Act
+  const result = captureSelection([paragraph])
+
+  // Assert
+  assert.deepEqual(result, {
+    text: boundedText,
+    truncated: true,
   })
 })

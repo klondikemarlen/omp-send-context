@@ -1,12 +1,7 @@
 import test from "node:test"
 import assert from "node:assert/strict"
 
-import {
-  createDesktopEnvelope,
-  createEnvelope,
-  formatPrompt,
-  isPtyxisApplication,
-} from "#root/gnome-shell/context.js"
+import { createDesktopEnvelope, createEnvelope, formatPrompt } from "#root/gnome-shell/context.js"
 
 test("when creating a Ptyxis envelope, selected text and window metadata are included", () => {
   // Arrange
@@ -61,46 +56,6 @@ test("when creating a desktop envelope, it describes the GNOME application witho
   })
 })
 
-test("when checking known Ptyxis app and desktop IDs, they are recognized", () => {
-  // Arrange
-  const ptyxisApplications = [
-    "org.gnome.Ptyxis",
-    "org.gnome.Ptyxis.desktop",
-    "org.gnome.Ptyxis.Devel",
-    "org.gnome.Ptyxis.Devel.desktop",
-    "app.devsuite.Ptyxis",
-    "app.devsuite.Ptyxis.desktop",
-  ]
-
-  // Act
-  const recognized = ptyxisApplications.filter(isPtyxisApplication)
-
-  // Assert
-  assert.deepEqual(recognized, ptyxisApplications)
-})
-
-test("when GNOME Terminal is focused, it is not classified as Ptyxis", () => {
-  // Arrange
-  const application = "org.gnome.Terminal"
-
-  // Act
-  const isPtyxis = isPtyxisApplication(application)
-
-  // Assert
-  assert.equal(isPtyxis, false)
-})
-
-test("when an unrelated desktop ID contains Ptyxis, it is not treated as a terminal", () => {
-  // Arrange
-  const application = "org.example.PtyxisEditor.desktop"
-
-  // Act
-  const isPtyxis = isPtyxisApplication(application)
-
-  // Assert
-  assert.equal(isPtyxis, false)
-})
-
 test("when creating an envelope with an empty selection, a selection error is thrown", () => {
   // Arrange
   const context = {
@@ -126,7 +81,9 @@ test("when a desktop selection exceeds the limit, only the bounded selection is 
   const envelope = createDesktopEnvelope(context)
 
   // Assert
-  assert.ok(envelope.prompt.endsWith(`\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`))
+  const [, selectedTextSection] = envelope.prompt.split("\n\n## Selected text\n\n")
+  assert.equal(selectedTextSection, `\`\`\`\n${boundedText}\n[selection truncated]\n\`\`\`\n\n`)
+  assert.doesNotMatch(envelope.prompt, /not sent/)
 })
 
 test("when selected text contains backticks, the prompt fence is longer than the selection run", () => {

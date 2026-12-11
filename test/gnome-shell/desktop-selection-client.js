@@ -1,24 +1,26 @@
 import { SelectionCapture } from "../../gnome-shell/selection.js"
 
-import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
+import sendDesktopSelection from "../../gnome-shell/send-desktop-selection.js"
 
-const [workerDirectory, scenario] = ARGV
+const [workerDirectory, faultsJson] = ARGV
+const { focusChangesDuringRead, bridgeReadError, bridgeSendError } = JSON.parse(faultsJson)
+
 const selection = new SelectionCapture(workerDirectory)
 const sent = []
 let bridgeReads = 0
-let focusChanged = false
+let hasFocus = true
 
 const bridge = {
   async readState() {
     bridgeReads += 1
-    if (scenario === "bridge-state-failure") throw new Error("private-bridge-token")
-    if (scenario === "focus-changed") focusChanged = true
+    if (bridgeReadError) throw new Error(bridgeReadError)
+    if (focusChangesDuringRead) hasFocus = false
 
     return { token: "private-bridge-token" }
   },
   async send(_state, envelope) {
     sent.push(envelope)
-    if (scenario === "bridge-send-failure") throw new Error("private-bridge-token")
+    if (bridgeSendError) throw new Error(bridgeSendError)
   },
 }
 
@@ -31,7 +33,7 @@ try {
       get_pid: () => 123,
     },
     application: "org.gnome.TextEditor.desktop",
-    isCurrent: () => !focusChanged,
+    isCurrent: () => hasFocus,
     isSessionCurrent: () => true,
   })
   print(JSON.stringify({ delivered, bridgeReads, sent }))

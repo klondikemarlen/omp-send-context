@@ -6,7 +6,7 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js"
 
 import { OmpBridgeClient } from "./bridge.js"
-import { createEnvelope, isPtyxisApplication } from "./context.js"
+import { createEnvelope } from "./context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "./firefox.js"
 import { SelectionCapture } from "./selection.js"
 import { sendDesktopSelection } from "./send-desktop-selection.js"
@@ -14,6 +14,12 @@ import { sendDesktopSelection } from "./send-desktop-selection.js"
 const EXTENSION_NAME = "OMP Send Context"
 const DESKTOP_SHORTCUT = "desktop-shortcut"
 const BLOCKED_APPLICATIONS = "blocked-applications"
+const FIREFOX_ROUTE = { kind: "firefox" }
+const PTYXIS_APPLICATION_IDS = new Set([
+  "org.gnome.Ptyxis",
+  "org.gnome.Ptyxis.Devel",
+  "app.devsuite.Ptyxis",
+])
 
 export default class OmpSendContextExtension extends Extension {
   enable() {
@@ -42,18 +48,28 @@ class ShortcutSession {
   }
 
   start() {
-    this.focusChangedId = global.display.connect("notify::focus-window", () => {
-      this.captureGeneration += 1
-      this.updateShortcutForFocus()
-    })
-    this.sessionModeChangedId = Main.sessionMode.connect("updated", () => {
-      if (!isDesktopUnlocked()) {
+    global.display.connectObject(
+      "notify::focus-window",
+      () => {
         this.captureGeneration += 1
-      }
-      this.updateShortcutForFocus()
-    })
-    this.blocklistChangedId = this.settings.connect(`changed::${BLOCKED_APPLICATIONS}`, () =>
-      this.updateShortcutForFocus()
+        this.updateShortcutForFocus()
+      },
+      this
+    )
+    Main.sessionMode.connectObject(
+      "updated",
+      () => {
+        if (!isDesktopUnlocked()) {
+          this.captureGeneration += 1
+        }
+        this.updateShortcutForFocus()
+      },
+      this
+    )
+    this.settings.connectObject(
+      `changed::${BLOCKED_APPLICATIONS}`,
+      () => this.updateShortcutForFocus(),
+      this
     )
     this.updateShortcutForFocus()
   }
@@ -61,16 +77,16 @@ class ShortcutSession {
   close() {
     this.closed = true
     this.releaseShortcut?.()
-    global.display.disconnect(this.focusChangedId)
-    Main.sessionMode.disconnect(this.sessionModeChangedId)
-    this.settings.disconnect(this.blocklistChangedId)
+    global.display.disconnectObject(this)
+    Main.sessionMode.disconnectObject(this)
+    this.settings.disconnectObject(this)
     this.cancellable.cancel()
     this.selection.close()
     this.bridge.close()
   }
 
   updateShortcutForFocus() {
-    if (!this.focusedApplication(global.display.focus_window)) {
+    if (!this.focusedRoute(global.display.focus_window)) {
       this.releaseShortcut?.()
       return
     }
@@ -101,18 +117,18 @@ class ShortcutSession {
     this.releaseShortcut = releaseShortcut
   }
 
-  focusedApplication(window) {
+  focusedRoute(window) {
     if (this.closed || !isDesktopUnlocked()) return null
 
-    return getSupportedWindowApplication(window, this.settings)
+    return resolveWindowRoute(window, this.settings)
   }
 
   async sendFocusedContext() {
     if (this.isSending) return
 
     const sourceWindow = global.display.focus_window
-    const application = this.focusedApplication(sourceWindow)
-    if (!application) return
+    const route = this.focusedRoute(sourceWindow)
+    if (!route) return
 
     const { captureGeneration, releaseShortcut } = this
     const isCurrent = () =>
@@ -122,15 +138,9 @@ class ShortcutSession {
       global.display.focus_window === sourceWindow &&
       isDesktopUnlocked()
 
-    const context = {
-      sourceWindow,
-      application,
-      isCurrent,
-    }
-
     this.isSending = true
     try {
-      await this.sendApplicationContext(context)
+      await this.sendApplicationContext(route, sourceWindow, isCurrent)
     } catch (error) {
       if (!isCurrent()) return
 
@@ -141,25 +151,27 @@ class ShortcutSession {
     }
   }
 
-  async sendApplicationContext(context) {
-    if (isPtyxisApplication(context.application)) {
-      return this.sendPtyxisSelection(context)
+  async sendApplicationContext({ kind, application }, sourceWindow, isCurrent) {
+    if (kind === "ptyxis") {
+      return this.sendPtyxisSelection({ sourceWindow, application, isCurrent })
     }
 
-    if (isFirefoxApplication(context.application)) {
+    if (kind === "firefox") {
       return handoffFirefoxContext({
-        isCurrent: context.isCurrent,
+        isCurrent,
         cancellable: this.cancellable,
       })
     }
 
     const delivered = await sendDesktopSelection({
-      ...context,
+      sourceWindow,
+      application,
+      isCurrent,
       selection: this.selection,
       bridge: this.bridge,
       isSessionCurrent: () => !this.closed,
     })
-    if (delivered && context.isCurrent()) {
+    if (delivered && isCurrent()) {
       Main.notify(EXTENSION_NAME, "Context sent to OMP.")
     }
   }
@@ -199,22 +211,36 @@ function isDesktopUnlocked() {
   return !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter
 }
 
-function getSupportedWindowApplication(window, settings) {
+function resolveWindowRoute(window, settings) {
   if (!window) return null
 
   const gtkApplication = window.get_gtk_application_id()
   const wmClass = window.get_wm_class()
-  const application = gtkApplication || wmClass
-  if (isPtyxisApplication(application)) return application
-  if (isFirefoxApplication(gtkApplication)) return gtkApplication
-  if (isFirefoxApplication(wmClass)) return wmClass
+  const windowApplication = gtkApplication || wmClass
+  if (isPtyxisApplication(windowApplication)) {
+    return { kind: "ptyxis", application: windowApplication }
+  }
+  if (isFirefoxApplication(gtkApplication) || isFirefoxApplication(wmClass)) {
+    return FIREFOX_ROUTE
+  }
 
   const trackedApplication = Shell.WindowTracker.get_default().get_window_app(window)?.get_id()
-  if (isFirefoxApplication(trackedApplication)) return trackedApplication
+  if (isFirefoxApplication(trackedApplication)) return FIREFOX_ROUTE
+  if (isPtyxisApplication(trackedApplication)) {
+    return { kind: "ptyxis", application: trackedApplication }
+  }
+
   if (!trackedApplication?.endsWith(".desktop")) return null
   if (settings.get_strv(BLOCKED_APPLICATIONS).includes(trackedApplication)) return null
 
-  return trackedApplication
+  return { kind: "desktop", application: trackedApplication }
+}
+
+function isPtyxisApplication(application) {
+  if (typeof application !== "string") return false
+
+  const applicationId = application.replace(/\.desktop$/, "")
+  return PTYXIS_APPLICATION_IDS.has(applicationId)
 }
 
 function getPrimarySelectionText() {
