@@ -148,13 +148,15 @@ function createExtensionHarness(t, { canRegisterShortcut = true, captureSelectio
     },
   }
   const St = {
-    ClipboardType: { PRIMARY: "primary" },
+    ClipboardType: { PRIMARY: "primary", CLIPBOARD: "clipboard" },
     Clipboard: {
       get_default: () => ({
-        get_text: (_type, callback) => {
+        get_text: (type, callback) => {
           clipboardCallback = callback
           if (replyToClipboard) {
-            callback(null, "selected terminal text")
+            const text =
+              type === St.ClipboardType.PRIMARY ? "selected terminal text" : "copied text"
+            callback(null, text)
           }
         },
       }),
@@ -330,6 +332,7 @@ test("when only the window tracker identifies blocked Ptyxis, its shortcut still
   assert.equal(envelope.source, "ptyxis")
   assert.equal(envelope.metadata.application, desktopId)
   assert.match(envelope.prompt, /selected terminal text/)
+  assert.doesNotMatch(envelope.prompt, /copied text/)
 })
 
 for (const application of ["org.gnome.Terminal", "org.example.PtyxisEditor"]) {
@@ -594,10 +597,12 @@ test("when the focused desktop application is blocked, its shortcut is released 
 test("when a desktop selection arrives after re-enable, only the new session sends", async (t) => {
   // Arrange
   let completeCapture
-  const selection = new Promise((resolve) => {
+  const pendingSelection = new Promise((resolve) => {
     completeCapture = resolve
   })
-  const harness = createExtensionHarness(t, { captureSelection: () => selection })
+  const captureSelection = t.mock.fn(async () => ({ text: "current draft", truncated: false }))
+  captureSelection.mock.mockImplementationOnce(() => pendingSelection)
+  const harness = createExtensionHarness(t, { captureSelection })
   harness.setFocus(textEditorWindow)
   harness.enable()
   const staleCapture = harness.shortcut()
@@ -605,7 +610,7 @@ test("when a desktop selection arrives after re-enable, only the new session sen
   // Act
   harness.disable()
   harness.enable()
-  completeCapture({ text: "selected draft text", truncated: false })
+  completeCapture({ text: "stale draft", truncated: false })
   await staleCapture
   const staleMessages = harness.messages.length
   const staleNotifications = harness.notifications.length
@@ -618,6 +623,7 @@ test("when a desktop selection arrives after re-enable, only the new session sen
   const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
   assert.equal(envelope.source, "gnome")
   assert.equal(envelope.metadata.application, "org.gnome.TextEditor.desktop")
-  assert.match(envelope.prompt, /selected draft text/)
+  assert.match(envelope.prompt, /current draft/)
+  assert.doesNotMatch(envelope.prompt, /stale draft/)
   assert.deepEqual(harness.notifications, ["Context sent to OMP."])
 })
