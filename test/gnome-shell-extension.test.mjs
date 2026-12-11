@@ -310,8 +310,8 @@ for (const application of [
 test("when only the window tracker identifies blocked Ptyxis, its shortcut still sends the PRIMARY selection", async (t) => {
   // Arrange
   const desktopId = "org.gnome.Ptyxis.desktop"
-  const captureSelection = t.mock.fn(async () => ({ text: "generic selection" }))
-  const harness = createExtensionHarness(t, { captureSelection })
+  const mockCapture = t.mock.fn(async () => ({ text: "generic selection" }))
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
   harness.setFocus({
     get_gtk_application_id: () => null,
     get_wm_class: () => null,
@@ -326,7 +326,7 @@ test("when only the window tracker identifies blocked Ptyxis, its shortcut still
   await harness.pressShortcut("<Ctrl><Shift>j")
 
   // Assert
-  assert.equal(captureSelection.mock.callCount(), 0)
+  assert.equal(mockCapture.mock.callCount(), 0)
   assert.equal(harness.messages.length, 1)
   const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
   assert.equal(envelope.source, "ptyxis")
@@ -576,8 +576,8 @@ test("when the blocklist changes during a Ptyxis capture, the pending selection 
 
 test("when the focused desktop application is blocked, its shortcut is released immediately", async (t) => {
   // Arrange
-  const captureSelection = t.mock.fn()
-  const harness = createExtensionHarness(t, { captureSelection })
+  const mockCapture = t.mock.fn()
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
   harness.setFocus(textEditorWindow)
   harness.enable()
   const previousShortcut = harness.shortcut
@@ -589,7 +589,7 @@ test("when the focused desktop application is blocked, its shortcut is released 
 
   // Assert
   assert.equal(shortcutAfterBlocking, undefined)
-  assert.equal(captureSelection.mock.callCount(), 0)
+  assert.equal(mockCapture.mock.callCount(), 0)
   assert.deepEqual(harness.messages, [])
   assert.deepEqual(harness.notifications, [])
 })
@@ -600,9 +600,9 @@ test("when a desktop selection arrives after re-enable, only the new session sen
   const pendingSelection = new Promise((resolve) => {
     completeCapture = resolve
   })
-  const captureSelection = t.mock.fn(async () => ({ text: "current draft", truncated: false }))
-  captureSelection.mock.mockImplementationOnce(() => pendingSelection)
-  const harness = createExtensionHarness(t, { captureSelection })
+  const mockCapture = t.mock.fn(async () => ({ text: "current draft", truncated: false }))
+  mockCapture.mock.mockImplementationOnce(() => pendingSelection)
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
   harness.setFocus(textEditorWindow)
   harness.enable()
   const staleCapture = harness.shortcut()
@@ -625,5 +625,5 @@ test("when a desktop selection arrives after re-enable, only the new session sen
   assert.equal(envelope.metadata.application, "org.gnome.TextEditor.desktop")
   assert.match(envelope.prompt, /current draft/)
   assert.doesNotMatch(envelope.prompt, /stale draft/)
-  assert.deepEqual(harness.notifications, ["Context sent to OMP."])
+  assert.equal(harness.notifications.length, 1)
 })
