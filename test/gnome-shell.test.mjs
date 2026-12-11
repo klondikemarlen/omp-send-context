@@ -86,6 +86,30 @@ test("when a desktop selection exceeds the limit, only the bounded selection is 
   assert.doesNotMatch(envelope.prompt, /not sent/)
 })
 
+test("when the Ptyxis selection limit falls inside an emoji, the prompt omits that whole character", () => {
+  // Arrange
+  const prefix = "a".repeat(128 * 1024 - 1)
+  const selectionText = `${prefix}\u{1f642}`
+  const context = { selectionText, application: "org.gnome.Ptyxis", windowTitle: "Terminal" }
+
+  // Act
+  const { prompt } = createEnvelope(context)
+
+  // Assert
+  assert.equal(
+    prompt,
+    [
+      "# OMP Agent Handoff",
+      "## Ptyxis terminal",
+      "- Application: org.gnome.Ptyxis",
+      "- Window: Terminal",
+      "## Selected text",
+      `\`\`\`\n${prefix}\n[selection truncated]\n\`\`\``,
+      "",
+    ].join("\n\n")
+  )
+})
+
 test("when selected text contains backticks, the prompt fence is longer than the selection run", () => {
   // Arrange
   const context = {

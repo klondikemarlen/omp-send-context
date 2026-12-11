@@ -2,7 +2,7 @@ import Atspi from "gi://Atspi?version=2.0"
 import Gio from "gi://Gio"
 import GioUnix from "gi://GioUnix"
 
-import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
+import { clipSelection, MAX_SELECTION_LENGTH } from "./selection-limits.js"
 
 const MAX_NODES = 500
 const MAX_RANGES = 16
@@ -283,16 +283,9 @@ function readBoundedSelection(text, ranges) {
     const selectedText = Text.get_text.call(text, range.start, end)
     if (typeof selectedText !== "string") throw new CaptureRefusal("selection-unavailable")
 
-    let boundedText = selectedText
-    if (selectedText.length > remaining) {
-      // AT-SPI offsets count code points; the handoff limit counts UTF-16 units.
-      let cutoff = remaining
-      const lastCodeUnit = selectedText.charCodeAt(cutoff - 1)
-      if (lastCodeUnit >= 0xd800 && lastCodeUnit <= 0xdbff) cutoff -= 1
-      if (cutoff === 0) return { chunks, truncated: true }
-
-      boundedText = selectedText.slice(0, cutoff)
-    }
+    // AT-SPI offsets count code points; the handoff limit counts UTF-16 units.
+    const boundedText = clipSelection(selectedText, remaining)
+    if (selectedText.length && !boundedText.length) return { chunks, truncated: true }
 
     chunks.push({ start: range.start, end, text: boundedText })
     remaining -= boundedText.length + 1

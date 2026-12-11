@@ -1,4 +1,4 @@
-import { MAX_SELECTION_LENGTH } from "./selection-limits.js"
+import { clipSelection, MAX_SELECTION_LENGTH } from "./selection-limits.js"
 
 const MAX_METADATA_LENGTH = 256
 
@@ -49,13 +49,8 @@ function buildEnvelope(
 }
 
 function boundSelection(selectionText, truncated) {
-  const exceedsSelectionLimit = selectionText.length > MAX_SELECTION_LENGTH
-  if (!truncated && !exceedsSelectionLimit) return selectionText
-
-  let boundedSelectionText = selectionText
-  if (exceedsSelectionLimit) {
-    boundedSelectionText = selectionText.slice(0, MAX_SELECTION_LENGTH)
-  }
+  const boundedSelectionText = clipSelection(selectionText, MAX_SELECTION_LENGTH)
+  if (!truncated && boundedSelectionText.length === selectionText.length) return selectionText
 
   return `${boundedSelectionText}\n[selection truncated]`
 }
