@@ -71,11 +71,17 @@ Open a fresh OMP process in the same test account after linking the checkout. OM
 
 With a harmless, non-sensitive selection freshly made in a focused Ptyxis window, invoke the configured shortcut once and keep that window focused until delivery completes. **PASS** requires both the visible **Context sent to OMP.** notification and exactly one handoff insertion into that fresh OMP prompt. A headless `ACTIVE` state, successful bridge test, or one of the two desktop observations alone is not a pass. Do not repeat the shortcut just to capture additional evidence. This delivery check does not prove PRIMARY ownership; the released companion's [selection limits](/docs/product/gnome-shell.md#selection-and-privacy-limits) still apply.
 
+### Generic desktop selection in the same session
+
+1. Open a harmless document in LibreOffice Writer. Select a distinctive phrase and press the desktop shortcut once. Expect one **GNOME desktop application** handoff containing that phrase in the intended OMP draft, and the success notification. Repeat in GNOME Text Editor.
+2. Clear the selection, keeping unrelated text in the clipboard. Press once. Expect no insertion, clipboard change, or failure banner. Check the diagnostic reason without exposing document contents; silence alone does not prove the shortcut ran.
+3. Move focus during a pending capture. Expect no insertion, retry or failure banner. Block the focused app by its exact desktop ID; its own shortcut should then work without any accessibility read.
+
 ### Firefox handoff in the same desktop session
 
 1. Register the candidate Linux hosts in the test account. For Snap or Flatpak, use the [sandbox registration](../product/firefox.md#install-the-linux-native-messaging-host). Load the matching Firefox add-on, enable the GNOME shortcut option in its toolbar popup, and keep only that profile connected.
 2. In the focused Firefox window, select a harmless source line on a public GitHub PR’s **Files changed** tab. Press the configured **desktop** shortcut once. Expect exactly one unsubmitted Firefox handoff in OMP with the selected code and its line permalink; neither Browser Console nor GitHub search should open. Repeat the Ptyxis check above with the same binding.
-3. Turn off the option and retry in Firefox. Expect a receiver-unavailable notice and no insertion or clipboard change. With two connected profiles, expect no insertion in either. Focus an unrelated application and verify the shortcut sends nothing.
+3. Turn off the option and retry in Firefox. Expect a receiver-unavailable notice and no insertion or clipboard change. With two connected profiles, expect no insertion in either. Focus a blocked editor and verify the companion releases the binding.
 4. Verify the ordinary Firefox command and context menu still work without desktop handoff. Do not treat this check, a simulated Shell caller, or a headless activation as evidence of an actual compositor keypress.
 5. With the candidate companion and host 1.7.7, switch tabs in the same focused Firefox window after preparation but before the browser receives the commit. Require a not-delivered notice and no insertion. Use a controlled pause in an isolated test to exercise that timing rather than relying on a fast manual tab switch.
 6. Separately, withhold the browser's commit reply after it receives the commit. Require the check-OMP warning, not a definite refusal. Repeat the confirmed-refusal case with the candidate companion and host 1.7.6, and with the previous Firefox-capable companion and host 1.7.7; both mixed-version pairs must keep the uncertainty warning. Confirm no automatic retry in each case. Record the host version and which component versions were paired.

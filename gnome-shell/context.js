@@ -1,33 +1,46 @@
-const MAX_SELECTION_LENGTH = 128 * 1024
+import { clipSelection, MAX_SELECTION_LENGTH } from "./selection-limits.js"
+
 const MAX_METADATA_LENGTH = 256
 
-export function isPtyxisApplication(application) {
-  return String(application ?? "")
-    .toLowerCase()
-    .includes("ptyxis")
+const PTYXIS_CONTEXT = {
+  source: "ptyxis",
+  heading: "Ptyxis terminal",
+}
+const DESKTOP_CONTEXT = {
+  source: "gnome",
+  heading: "GNOME desktop application",
 }
 
-export function createEnvelope({ selectionText, application, windowTitle }) {
-  if (typeof selectionText !== "string" || selectionText.trim().length === 0) {
+export function createEnvelope(context) {
+  return buildEnvelope(context, PTYXIS_CONTEXT)
+}
+
+export function createDesktopEnvelope(context) {
+  return buildEnvelope(context, DESKTOP_CONTEXT)
+}
+
+function buildEnvelope(
+  { selectionText, truncated = false, application, windowTitle },
+  { source, heading }
+) {
+  if (typeof selectionText !== "string" || !/\S/.test(selectionText)) {
     throw new Error("Select text before sending context to OMP.")
   }
 
-  let boundedSelectionText = selectionText
-  if (selectionText.length > MAX_SELECTION_LENGTH) {
-    boundedSelectionText = `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
-  }
-
+  const boundedSelectionText = boundSelection(selectionText, truncated)
   const sanitizedApplicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
+  const prompt = formatPrompt({
+    selectionText: boundedSelectionText,
+    application: sanitizedApplicationName,
+    windowTitle: sanitizedWindowTitle,
+    heading,
+  })
 
   return {
     version: 1,
-    source: "ptyxis",
-    prompt: formatPrompt({
-      selectionText: boundedSelectionText,
-      application: sanitizedApplicationName,
-      windowTitle: sanitizedWindowTitle,
-    }),
+    source,
+    prompt,
     metadata: {
       application: sanitizedApplicationName,
       title: sanitizedWindowTitle,
@@ -35,13 +48,25 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
   }
 }
 
-export function formatPrompt({ selectionText, application: applicationName, windowTitle }) {
+function boundSelection(selectionText, truncated) {
+  const boundedSelectionText = clipSelection(selectionText, MAX_SELECTION_LENGTH)
+  if (!truncated && boundedSelectionText.length === selectionText.length) return selectionText
+
+  return `${boundedSelectionText}\n[selection truncated]`
+}
+
+export function formatPrompt({
+  selectionText,
+  application,
+  windowTitle,
+  heading = PTYXIS_CONTEXT.heading,
+}) {
   const selectionFence = createSelectionFence(selectionText)
 
   return [
     "# OMP Agent Handoff",
-    "## Ptyxis terminal",
-    `- Application: ${applicationName}`,
+    `## ${heading}`,
+    `- Application: ${application}`,
     `- Window: ${windowTitle}`,
     "## Selected text",
     `${selectionFence}\n${selectionText}\n${selectionFence}`,
@@ -50,12 +75,19 @@ export function formatPrompt({ selectionText, application: applicationName, wind
 }
 
 function createSelectionFence(selectionText) {
-  const longestBacktickRun = (selectionText.match(/`+/g) ?? []).reduce(
-    (longestRun, backtickRun) => Math.max(longestRun, backtickRun.length),
-    0
-  )
+  let fenceLength = 3
+  let backtickRunLength = 0
 
-  return "`".repeat(Math.max(3, longestBacktickRun + 1))
+  for (let index = 0; index < selectionText.length; index += 1) {
+    if (selectionText[index] === "`") {
+      backtickRunLength += 1
+      fenceLength = Math.max(fenceLength, backtickRunLength + 1)
+    } else {
+      backtickRunLength = 0
+    }
+  }
+
+  return "`".repeat(fenceLength)
 }
 
 function sanitizeMetadata(value, fallback) {

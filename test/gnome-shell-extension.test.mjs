@@ -2,7 +2,9 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
-import { createEnvelope, isPtyxisApplication } from "#root/gnome-shell/context.js"
+import { createEnvelope } from "#root/gnome-shell/context.js"
+import { sendDesktopSelection } from "#root/gnome-shell/send-desktop-selection.js"
+import { createSignals } from "./gnome-shell/signals.js"
 
 const [bridgeSource, extensionSource] = await Promise.all([
   readFile(new URL(import.meta.resolve("#root/gnome-shell/bridge.js")), "utf8"),
@@ -19,9 +21,10 @@ const loadExtension = Function(
   "Main",
   "Extension",
   "createEnvelope",
-  "isPtyxisApplication",
   "handoffFirefoxContext",
   "isFirefoxApplication",
+  "SelectionCapture",
+  "sendDesktopSelection",
   `${`${bridgeSource}\n${extensionSource}`
     .replace(/^import .*$/gm, "")
     .replace("export class", "class")
@@ -40,31 +43,33 @@ const firefoxWindow = {
 const editorWindow = {
   get_gtk_application_id: () => "com.visualstudio.code",
   get_wm_class: () => "Code",
+  desktopApp: { get_id: () => "code.desktop" },
+}
+const textEditorWindow = {
+  get_gtk_application_id: () => "org.gnome.TextEditor",
+  get_wm_class: () => "gnome-text-editor",
+  get_pid: () => 123,
+  get_title: () => "Draft",
+  desktopApp: { get_id: () => "org.gnome.TextEditor.desktop" },
 }
 
-function createSignals() {
-  const callbacks = new Map()
-  return {
-    connectObject(signal, callback, owner) {
-      callbacks.set(owner, { signal, callback })
-    },
-    disconnectObject(owner) {
-      callbacks.delete(owner)
-    },
-    emit(signal) {
-      for (const subscription of callbacks.values()) {
-        if (subscription.signal === signal) subscription.callback()
-      }
-    },
-  }
-}
-
-function createExtensionHarness(t) {
+function createExtensionHarness(t, { canRegisterShortcut = true, captureSelection } = {}) {
   // Arrange
   const notifications = []
   const messages = []
+  const removedBindings = []
   let binding = null
   let accelerators = ["<Ctrl><Shift>j"]
+  let blockedApplications = ["code.desktop"]
+  const settingsSignals = createSignals()
+  const settings = {
+    ...settingsSignals,
+    get_strv(key) {
+      if (key === "blocked-applications") return blockedApplications
+
+      return accelerators
+    },
+  }
   let clipboardCallback
   let replyToClipboard = true
   let waitForBridgeStateRead = false
@@ -122,7 +127,7 @@ function createExtensionHarness(t) {
     ActionMode: { NORMAL: 1 },
     WindowTracker: {
       get_default: () => ({
-        get_window_app: () => null,
+        get_window_app: (window) => window.desktopApp,
       }),
     },
   }
@@ -143,13 +148,15 @@ function createExtensionHarness(t) {
     },
   }
   const St = {
-    ClipboardType: { PRIMARY: "primary" },
+    ClipboardType: { PRIMARY: "primary", CLIPBOARD: "clipboard" },
     Clipboard: {
       get_default: () => ({
-        get_text: (_type, callback) => {
+        get_text: (type, callback) => {
           clipboardCallback = callback
           if (replyToClipboard) {
-            callback(null, "selected terminal text")
+            const text =
+              type === St.ClipboardType.PRIMARY ? "selected terminal text" : "copied text"
+            callback(null, text)
           }
         },
       }),
@@ -164,21 +171,21 @@ function createExtensionHarness(t) {
     wm: {
       addKeybinding: (name, settings, _flags, _modes, callback) => {
         assert.equal(binding, null, "GNOME must not register a duplicate binding")
+        if (!canRegisterShortcut) return Meta.KeyBindingAction.NONE
+
         binding = { name, settings, callback }
         return 1
       },
       removeKeybinding: (name) => {
-        assert.equal(binding?.name, name, "Mutter warns when removing an unregistered binding")
-        binding = null
+        removedBindings.push(name)
+        if (binding?.name === name) binding = null
       },
     },
     notify: (_title, message) => notifications.push(message),
   }
   class Extension {
     getSettings() {
-      return {
-        get_strv: () => accelerators,
-      }
+      return settings
     }
   }
 
@@ -192,9 +199,16 @@ function createExtensionHarness(t) {
     Main,
     Extension,
     createEnvelope,
-    isPtyxisApplication,
     () => assert.fail("Ptyxis must not dispatch to Firefox"),
-    (applicationId) => applicationId === "firefox"
+    (applicationId) => applicationId === "firefox",
+    class {
+      capture(pid, title) {
+        return captureSelection(pid, title)
+      }
+
+      close() {}
+    },
+    sendDesktopSelection
   )
   const extension = new ExtensionClass()
   let isEnabled = false
@@ -225,6 +239,7 @@ function createExtensionHarness(t) {
     display,
     messages,
     notifications,
+    removedBindings,
     get shortcut() {
       return binding?.callback
     },
@@ -238,6 +253,10 @@ function createExtensionHarness(t) {
     },
     setAccelerators(value) {
       accelerators = value
+    },
+    setBlockedApplications(ids) {
+      blockedApplications = ids
+      settings.emit("changed::blocked-applications")
     },
     async pressShortcut(accelerator) {
       if (binding?.settings.get_strv(binding.name).includes(accelerator)) {
@@ -259,20 +278,90 @@ function createExtensionHarness(t) {
   }
 }
 
-test("when enabled and a Ptyxis selection is sent, the bridge receives it", async (t) => {
+for (const application of [
+  "org.gnome.Ptyxis",
+  "org.gnome.Ptyxis.desktop",
+  "org.gnome.Ptyxis.Devel",
+  "org.gnome.Ptyxis.Devel.desktop",
+  "app.devsuite.Ptyxis",
+  "app.devsuite.Ptyxis.desktop",
+]) {
+  test(`when the focused window has ID ${application}, the shortcut sends a Ptyxis selection`, async (t) => {
+    // Arrange
+    const harness = createExtensionHarness(t)
+    harness.setFocus({ ...ptyxisWindow, get_gtk_application_id: () => application })
+    harness.enable()
+
+    // Act
+    await harness.pressShortcut("<Ctrl><Shift>j")
+
+    // Assert
+    assert.equal(harness.messages.length, 1)
+    const { uri, body } = harness.messages[0]
+    assert.equal(uri, "http://127.0.0.1:47687/context")
+    const envelope = JSON.parse(new TextDecoder().decode(body))
+    assert.equal(envelope.source, "ptyxis")
+    assert.equal(envelope.metadata.application, application)
+    assert.match(envelope.prompt, /selected terminal text/)
+    assert.equal(harness.notifications.length, 1)
+  })
+}
+
+test("when only the window tracker identifies blocked Ptyxis, its shortcut still sends the PRIMARY selection", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
+  const desktopId = "org.gnome.Ptyxis.desktop"
+  const mockCapture = t.mock.fn(async () => ({ text: "generic selection" }))
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
+  harness.setFocus({
+    get_gtk_application_id: () => null,
+    get_wm_class: () => null,
+    get_pid: () => 123,
+    get_title: () => "Project terminal",
+    desktopApp: { get_id: () => desktopId },
+  })
+  harness.setBlockedApplications([desktopId])
   harness.enable()
 
   // Act
-  harness.shortcut()
-  await new Promise((resolve) => setImmediate(resolve))
+  await harness.pressShortcut("<Ctrl><Shift>j")
 
   // Assert
+  assert.equal(mockCapture.mock.callCount(), 0)
   assert.equal(harness.messages.length, 1)
-  assert.equal(harness.messages[0].uri, "http://127.0.0.1:47687/context")
-  assert.equal(harness.notifications.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.equal(envelope.source, "ptyxis")
+  assert.equal(envelope.metadata.application, desktopId)
+  assert.match(envelope.prompt, /selected terminal text/)
+  assert.doesNotMatch(envelope.prompt, /copied text/)
 })
+
+for (const application of ["org.gnome.Terminal", "org.example.PtyxisEditor"]) {
+  test(`when ${application} is focused, the shortcut uses generic desktop capture`, async (t) => {
+    // Arrange
+    const desktopId = `${application}.desktop`
+    const harness = createExtensionHarness(t, {
+      captureSelection: async () => ({ text: "generic selection" }),
+    })
+    harness.setFocus({
+      get_gtk_application_id: () => application,
+      get_wm_class: () => null,
+      get_pid: () => 123,
+      get_title: () => "Focused window",
+      desktopApp: { get_id: () => desktopId },
+    })
+    harness.enable()
+
+    // Act
+    await harness.pressShortcut("<Ctrl><Shift>j")
+
+    // Assert
+    assert.equal(harness.messages.length, 1)
+    const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+    assert.equal(envelope.source, "gnome")
+    assert.equal(envelope.metadata.application, desktopId)
+    assert.match(envelope.prompt, /generic selection/)
+  })
+}
 
 test("when clipboard selection arrives after disable and re-enable, stale work is ignored", async (t) => {
   // Arrange
@@ -386,6 +475,19 @@ test("when the extension is disabled while Ptyxis holds the shortcut, it release
   assert.equal(harness.shortcut, undefined)
 })
 
+test("when Mutter rejects registration, disabling does not remove an unregistered binding", (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t, { canRegisterShortcut: false })
+  harness.enable()
+
+  // Act
+  harness.setFocus(null)
+  harness.disable()
+
+  // Assert
+  assert.deepEqual(harness.removedBindings, [])
+})
+
 test("when settings change or clear, only the latest configured shortcut sends", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
@@ -452,4 +554,76 @@ test("when a removed callback arrives after focus returns, only the current bind
   // Assert
   assert.equal(sendsAfterRemovedShortcut, 0)
   assert.equal(harness.messages.length, 1)
+})
+
+test("when the blocklist changes during a Ptyxis capture, the pending selection still sends", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.enable()
+  harness.replyToClipboard = false
+  const pending = harness.shortcut()
+
+  // Act
+  harness.setBlockedApplications(["org.gnome.TextEditor.desktop"])
+  harness.clipboardCallback(null, "pending terminal selection")
+  await pending
+
+  // Assert
+  assert.equal(harness.messages.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.match(envelope.prompt, /pending terminal selection/)
+})
+
+test("when the focused desktop application is blocked, its shortcut is released immediately", async (t) => {
+  // Arrange
+  const mockCapture = t.mock.fn()
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
+  harness.setFocus(textEditorWindow)
+  harness.enable()
+  const previousShortcut = harness.shortcut
+
+  // Act
+  harness.setBlockedApplications(["org.gnome.TextEditor.desktop"])
+  const shortcutAfterBlocking = harness.shortcut
+  await previousShortcut()
+
+  // Assert
+  assert.equal(shortcutAfterBlocking, undefined)
+  assert.equal(mockCapture.mock.callCount(), 0)
+  assert.deepEqual(harness.messages, [])
+  assert.deepEqual(harness.notifications, [])
+})
+
+test("when a desktop selection arrives after re-enable, only the new session sends", async (t) => {
+  // Arrange
+  let completeCapture
+  const pendingSelection = new Promise((resolve) => {
+    completeCapture = resolve
+  })
+  const mockCapture = t.mock.fn(async () => ({ text: "current draft", truncated: false }))
+  mockCapture.mock.mockImplementationOnce(() => pendingSelection)
+  const harness = createExtensionHarness(t, { captureSelection: mockCapture })
+  harness.setFocus(textEditorWindow)
+  harness.enable()
+  const staleCapture = harness.shortcut()
+
+  // Act
+  harness.disable()
+  harness.enable()
+  completeCapture({ text: "stale draft", truncated: false })
+  await staleCapture
+  const staleMessages = harness.messages.length
+  const staleNotifications = harness.notifications.length
+  await harness.shortcut()
+
+  // Assert
+  assert.equal(staleMessages, 0)
+  assert.equal(staleNotifications, 0)
+  assert.equal(harness.messages.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.equal(envelope.source, "gnome")
+  assert.equal(envelope.metadata.application, "org.gnome.TextEditor.desktop")
+  assert.match(envelope.prompt, /current draft/)
+  assert.doesNotMatch(envelope.prompt, /stale draft/)
+  assert.equal(harness.notifications.length, 1)
 })

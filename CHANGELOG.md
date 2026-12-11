@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- The GNOME candidate can send focused desktop selections through accessibility while keeping Firefox, Ptyxis and editor shortcuts on their existing paths. An unavailable generic selection no longer interrupts the desktop with a failure banner.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
 - Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.

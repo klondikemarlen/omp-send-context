@@ -2,7 +2,7 @@ import test from "node:test"
 import assert from "node:assert/strict"
 import { readFile } from "node:fs/promises"
 
-import { isContextEnvelope } from "../../omp/bridge-runtime.js"
+import { isContextEnvelope } from "#root/omp/bridge-runtime.js"
 import { assertEnvelope } from "../../firefox/native-host/omp-send-context-host.mjs"
 
 const schema = JSON.parse(
@@ -16,7 +16,7 @@ test("bridge and native host accept the shared context envelope fixture", () => 
   assert.equal(schema.type, "object")
   assert.deepEqual(schema.required, ["version", "source", "prompt"])
   assert.equal(schema.properties.version.const, 1)
-  assert.deepEqual(schema.properties.source.enum, ["vscode", "firefox", "ptyxis"])
+  assert.deepEqual(schema.properties.source.enum, ["vscode", "firefox", "ptyxis", "gnome"])
   assert.equal(schema.properties.prompt.minLength, 1)
   assert.equal(schema.properties.metadata.type, "object")
   assert.equal(schema.properties.metadata.properties.url.type, "string")
@@ -33,6 +33,25 @@ test("bridge and native host accept a Ptyxis terminal envelope", () => {
   }
   assert.equal(isContextEnvelope(envelope), true)
   assert.doesNotThrow(() => assertEnvelope(envelope))
+})
+
+test("when a generic GNOME envelope is sent, the bridge accepts the desktop source", () => {
+  // Arrange
+  const envelope = {
+    version: 1,
+    source: "gnome",
+    prompt: "selected document text",
+    metadata: {
+      application: "org.example.Editor.desktop",
+      title: "Project document",
+    },
+  }
+
+  // Act
+  const accepted = isContextEnvelope(envelope)
+
+  // Assert
+  assert.equal(accepted, true)
 })
 
 test("bridge and native host reject values outside the shared field contract", () => {

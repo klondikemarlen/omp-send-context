@@ -65,6 +65,7 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
       requests.push({
         path: request.url,
         authorization: request.headers.authorization,
+        contentType: request.headers["content-type"],
         envelope: JSON.parse(Buffer.concat(chunks).toString("utf8")),
       })
       response.writeHead(200, { "Content-Type": "application/json" })
@@ -85,6 +86,7 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
       {
         path: "/context",
         authorization: "Bearer test-token",
+        contentType: "application/json",
         envelope: { version: 1, source: "ptyxis", prompt: "Native GJS bridge selection" },
       },
     ])
@@ -203,7 +205,11 @@ describe("OmpBridgeClient in GJS", { skip: !hasGjs, timeout: 5000 }, () => {
       const reading = runClient(home)
 
       // Assert
-      await assert.rejects(reading, (error) => error.code === 1)
+      await assert.rejects(
+        reading,
+        (error) =>
+          error.code === 1 && error.stderr.includes("The active OMP session state is invalid.")
+      )
     })
   }
 })

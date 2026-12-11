@@ -6,28 +6,53 @@ import * as Main from "resource:///org/gnome/shell/ui/main.js"
 import { Extension } from "resource:///org/gnome/shell/extensions/extension.js"
 
 import { OmpBridgeClient } from "./bridge.js"
-import { createEnvelope, isPtyxisApplication } from "./context.js"
+import { createEnvelope } from "./context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "./firefox.js"
+import { SelectionCapture } from "./selection.js"
+import { sendDesktopSelection } from "./send-desktop-selection.js"
 
 const EXTENSION_NAME = "OMP Send Context"
 const DESKTOP_SHORTCUT = "desktop-shortcut"
+const BLOCKED_APPLICATIONS = "blocked-applications"
+const FIREFOX_ROUTE = { kind: "firefox" }
+const PTYXIS_APPLICATION_IDS = new Set([
+  "org.gnome.Ptyxis",
+  "org.gnome.Ptyxis.Devel",
+  "app.devsuite.Ptyxis",
+])
 
 export default class OmpSendContextExtension extends Extension {
   enable() {
-    const captureSession = {
-      settings: this.getSettings(),
-      bridge: new OmpBridgeClient(),
-      cancellable: new Gio.Cancellable(),
-      captureGeneration: 0,
-      releaseShortcut: null,
-      isSending: false,
-    }
+    this.session = new ShortcutSession(this.getSettings(), this.path)
+    this.session.start()
+  }
 
+  disable() {
+    const { session } = this
+
+    this.session = null
+    session.close()
+  }
+}
+
+class ShortcutSession {
+  constructor(settings, extensionPath) {
+    this.settings = settings
+    this.selection = new SelectionCapture(extensionPath)
+    this.bridge = new OmpBridgeClient()
+    this.cancellable = new Gio.Cancellable()
+    this.captureGeneration = 0
+    this.releaseShortcut = null
+    this.isSending = false
+    this.closed = false
+  }
+
+  start() {
     global.display.connectObject(
       "notify::focus-window",
       () => {
-        captureSession.captureGeneration += 1
-        this.#updateShortcutForFocus(captureSession)
+        this.captureGeneration += 1
+        this.updateShortcutForFocus()
       },
       this
     )
@@ -35,49 +60,52 @@ export default class OmpSendContextExtension extends Extension {
       "updated",
       () => {
         if (!isDesktopUnlocked()) {
-          captureSession.captureGeneration += 1
+          this.captureGeneration += 1
         }
-        this.#updateShortcutForFocus(captureSession)
+        this.updateShortcutForFocus()
       },
       this
     )
-
-    this.captureSession = captureSession
-    this.#updateShortcutForFocus(captureSession)
+    this.settings.connectObject(
+      `changed::${BLOCKED_APPLICATIONS}`,
+      () => this.updateShortcutForFocus(),
+      this
+    )
+    this.updateShortcutForFocus()
   }
 
-  disable() {
-    const captureSession = this.captureSession
-
-    this.captureSession = null
-    captureSession.releaseShortcut?.()
+  close() {
+    this.closed = true
+    this.releaseShortcut?.()
     global.display.disconnectObject(this)
     Main.sessionMode.disconnectObject(this)
-    captureSession.cancellable.cancel()
-    captureSession.bridge.close()
+    this.settings.disconnectObject(this)
+    this.cancellable.cancel()
+    this.selection.close()
+    this.bridge.close()
   }
 
-  #updateShortcutForFocus(captureSession) {
-    if (!isDesktopUnlocked() || !getSupportedWindowApplication(global.display.focus_window)) {
-      captureSession.releaseShortcut?.()
+  updateShortcutForFocus() {
+    if (!this.focusedRoute(global.display.focus_window)) {
+      this.releaseShortcut?.()
       return
     }
-    if (captureSession.releaseShortcut) return
+    if (this.releaseShortcut) return
 
     const releaseShortcut = () => {
-      captureSession.releaseShortcut = null
+      this.releaseShortcut = null
       Main.wm.removeKeybinding(DESKTOP_SHORTCUT)
     }
     const onShortcut = () => {
-      if (captureSession.releaseShortcut !== releaseShortcut) return
+      if (this.releaseShortcut !== releaseShortcut) return
 
-      return this.sendFocusedContext(captureSession)
+      return this.sendFocusedContext()
     }
 
     // Mutter watches this setting for edits and treats an empty list as unassigned.
     const action = Main.wm.addKeybinding(
       DESKTOP_SHORTCUT,
-      captureSession.settings,
+      this.settings,
       Meta.KeyBindingFlags.IGNORE_AUTOREPEAT,
       Shell.ActionMode.NORMAL,
       onShortcut
@@ -86,51 +114,69 @@ export default class OmpSendContextExtension extends Extension {
     // Mutter warns if asked to remove a binding that isn't registered.
     if (action === Meta.KeyBindingAction.NONE) return
 
-    captureSession.releaseShortcut = releaseShortcut
+    this.releaseShortcut = releaseShortcut
   }
 
-  async sendFocusedContext(captureSession) {
-    if (
-      this.captureSession !== captureSession ||
-      captureSession.isSending ||
-      !isDesktopUnlocked()
-    ) {
-      return
-    }
+  focusedRoute(window) {
+    if (this.closed || !isDesktopUnlocked()) return null
+
+    return resolveWindowRoute(window, this.settings)
+  }
+
+  async sendFocusedContext() {
+    if (this.isSending) return
 
     const sourceWindow = global.display.focus_window
-    const application = getSupportedWindowApplication(sourceWindow)
-    if (!application) return
+    const route = this.focusedRoute(sourceWindow)
+    if (!route) return
 
-    const { captureGeneration } = captureSession
+    const { captureGeneration, releaseShortcut } = this
     const isCurrent = () =>
-      this.captureSession === captureSession &&
-      captureSession.captureGeneration === captureGeneration &&
+      !this.closed &&
+      this.captureGeneration === captureGeneration &&
+      this.releaseShortcut === releaseShortcut &&
       global.display.focus_window === sourceWindow &&
       isDesktopUnlocked()
 
-    captureSession.isSending = true
+    this.isSending = true
     try {
-      if (isPtyxisApplication(application)) {
-        await this.sendPtyxisSelection(captureSession.bridge, {
-          sourceWindow,
-          application,
-          isCurrent,
-        })
-      } else {
-        await handoffFirefoxContext({ isCurrent, cancellable: captureSession.cancellable })
-      }
+      await this.sendApplicationContext(route, sourceWindow, isCurrent)
     } catch (error) {
       if (!isCurrent()) return
 
       console.error(`${EXTENSION_NAME}: ${error.message}`)
       Main.notify(EXTENSION_NAME, error.message)
     } finally {
-      captureSession.isSending = false
+      this.isSending = false
     }
   }
 
-  async sendPtyxisSelection(bridge, { sourceWindow, application, isCurrent }) {
+  async sendApplicationContext({ kind, application }, sourceWindow, isCurrent) {
+    if (kind === "ptyxis") {
+      return this.sendPtyxisSelection({ sourceWindow, application, isCurrent })
+    }
+
+    if (kind === "firefox") {
+      return handoffFirefoxContext({
+        isCurrent,
+        cancellable: this.cancellable,
+      })
+    }
+
+    const delivered = await sendDesktopSelection({
+      sourceWindow,
+      application,
+      isCurrent,
+      selection: this.selection,
+      bridge: this.bridge,
+      isSessionCurrent: () => !this.closed,
+    })
+    if (delivered && isCurrent()) {
+      Main.notify(EXTENSION_NAME, "Context sent to OMP.")
+    }
+  }
+
+  async sendPtyxisSelection({ sourceWindow, application, isCurrent }) {
     const windowTitle = sourceWindow.get_title() || "untitled window"
 
     const selectionText = await getPrimarySelectionText()
@@ -141,12 +187,16 @@ export default class OmpSendContextExtension extends Extension {
       return
     }
 
-    const envelope = createEnvelope({ selectionText, application, windowTitle })
-    const bridgeState = await bridge.readState()
+    const envelope = createEnvelope({
+      selectionText,
+      application,
+      windowTitle,
+    })
+    const bridgeState = await this.bridge.readState()
     if (!isCurrent()) return
 
     try {
-      await bridge.send(bridgeState, envelope)
+      await this.bridge.send(bridgeState, envelope)
     } catch (error) {
       throw new Error(`Unable to send context: ${error.message}`)
     }
@@ -161,20 +211,36 @@ function isDesktopUnlocked() {
   return !Main.sessionMode.isLocked && !Main.sessionMode.isGreeter
 }
 
-function getSupportedWindowApplication(window) {
+function resolveWindowRoute(window, settings) {
   if (!window) return null
 
   const gtkApplication = window.get_gtk_application_id()
   const wmClass = window.get_wm_class()
-  const application = gtkApplication || wmClass
-  if (isPtyxisApplication(application)) return application
-  if (isFirefoxApplication(gtkApplication)) return gtkApplication
-  if (isFirefoxApplication(wmClass)) return wmClass
+  const windowApplication = gtkApplication || wmClass
+  if (isPtyxisApplication(windowApplication)) {
+    return { kind: "ptyxis", application: windowApplication }
+  }
+  if (isFirefoxApplication(gtkApplication) || isFirefoxApplication(wmClass)) {
+    return FIREFOX_ROUTE
+  }
 
   const trackedApplication = Shell.WindowTracker.get_default().get_window_app(window)?.get_id()
-  if (!isFirefoxApplication(trackedApplication)) return null
+  if (isFirefoxApplication(trackedApplication)) return FIREFOX_ROUTE
+  if (isPtyxisApplication(trackedApplication)) {
+    return { kind: "ptyxis", application: trackedApplication }
+  }
 
-  return trackedApplication
+  if (!trackedApplication?.endsWith(".desktop")) return null
+  if (settings.get_strv(BLOCKED_APPLICATIONS).includes(trackedApplication)) return null
+
+  return { kind: "desktop", application: trackedApplication }
+}
+
+function isPtyxisApplication(application) {
+  if (typeof application !== "string") return false
+
+  const applicationId = application.replace(/\.desktop$/, "")
+  return PTYXIS_APPLICATION_IDS.has(applicationId)
 }
 
 function getPrimarySelectionText() {
