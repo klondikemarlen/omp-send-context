@@ -3,7 +3,7 @@ import { readFile } from "node:fs/promises"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
 
-import { MAX_SELECTION_LENGTH } from "#root/gnome-shell/selection-limits.js"
+import { clipSelection, MAX_SELECTION_LENGTH } from "#root/gnome-shell/selection-limits.js"
 
 const workerPath = fileURLToPath(import.meta.resolve("#root/gnome-shell/selection-worker.js"))
 const workerSource = await readFile(workerPath, "utf8")
@@ -11,6 +11,7 @@ const runWorker = Function(
   "Atspi",
   "Gio",
   "GioUnix",
+  "clipSelection",
   "MAX_SELECTION_LENGTH",
   "print",
   workerSource.replace(/^import .*$/gm, "")
@@ -145,7 +146,7 @@ function captureSelection(children) {
   }
   const GioUnix = { InputStream: class {} }
   let result
-  runWorker(Atspi, Gio, GioUnix, MAX_SELECTION_LENGTH, (value) => {
+  runWorker(Atspi, Gio, GioUnix, clipSelection, MAX_SELECTION_LENGTH, (value) => {
     result = JSON.parse(value)
   })
   return result
