@@ -28,7 +28,7 @@
 
 - **Share a shortcut between Ptyxis and Firefox.** Compared with v10, you can change or clear the shortcut in GNOME extension Preferences. To send the Firefox selection and page link, enable **Allow the GNOME shortcut in Firefox** in one profile (Firefox add-on 1.8.32 or later; native host 1.7.6 or later). Other apps keep their own shortcuts.
 - **Send the selected terminal text.** The shortcut recognizes Ptyxis by its exact application ID, including when only GNOME’s window tracker identifies it. Truncating a long selection no longer sends half an emoji.
-- **Keep your current binding.** Existing shortcuts are preserved; fresh installs start unassigned. Once GNOME approves the update, let it take effect at your next normal login rather than uninstalling the working version. See the [update guide](/docs/product/gnome-shell.md#install).
+- **Keep your current binding.** Existing shortcuts are preserved; fresh installs start unassigned. After GNOME downloads the approved update, it takes effect at your next normal login. You don’t need to uninstall the working version. See the [update guide](/docs/product/gnome-shell.md#install).
 
 ## GNOME Shell companion v13
 
