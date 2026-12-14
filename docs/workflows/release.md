@@ -63,7 +63,7 @@ Observe Marketplace availability before calling the release complete. The reposi
 
 ## OMP plugin runtime
 
-For a runtime change, uninstall the installed package with `omp plugin uninstall omp-send-context`, then install the released GitHub source with `omp plugin install github:klondikemarlen/omp-send-context`. Verify what users actually install rather than testing only `omp plugin link`.
+For a runtime change, run the whole install check in one disposable profile (`bin/qa-profile sh` on Linux) or a separate test account. Install the preceding version there if testing replacement, uninstall that test copy with `omp plugin uninstall omp-send-context`, then install the released GitHub source with `omp plugin install github:klondikemarlen/omp-send-context`. Verify what users actually install rather than testing only `omp plugin link`. This test is not authorization to change the working installation.
 
 After the remote install, start a **fresh OMP process** and run `/ide status` to confirm the loaded plugin version and bridge endpoint. Existing OMP processes keep extension modules loaded from startup; a plugin reload alone is not sufficient evidence that the newly installed artifact is active. Exercise the changed behavior and `/ide status` argument autocomplete in that fresh process before describing the release as installed or working.
 
