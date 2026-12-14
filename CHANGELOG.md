@@ -22,6 +22,14 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## GNOME Shell companion v14
+
+[Submitted December 14, 2026](https://extensions.gnome.org/review/80002/) · [Public version at submission: v10](https://extensions.gnome.org/review/79349)
+
+- **Share a shortcut between Ptyxis and Firefox.** Compared with v10, you can change or clear the shortcut in GNOME extension Preferences. To send the Firefox selection and page link, enable **Allow the GNOME shortcut in Firefox** in one profile (Firefox add-on 1.8.32 or later; native host 1.7.6 or later). Other apps keep their own shortcuts.
+- **Send the selected terminal text.** The shortcut recognizes Ptyxis by its exact application ID, including when only GNOME’s window tracker identifies it. Truncating a long selection no longer sends half an emoji.
+- **Keep your current binding.** Existing shortcuts are preserved; fresh installs start unassigned. Once GNOME approves the update, let it take effect at your next normal login rather than uninstalling the working version. See the [update guide](/docs/product/gnome-shell.md#install).
+
 ## GNOME Shell companion v13
 
 [Rejected December 8, 2026](https://extensions.gnome.org/review/79605/) · [Public version: v10](https://extensions.gnome.org/review/79349)
