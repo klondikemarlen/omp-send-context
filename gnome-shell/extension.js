@@ -172,9 +172,10 @@ function getSupportedWindowApplication(window) {
   if (isFirefoxApplication(wmClass)) return wmClass
 
   const trackedApplication = Shell.WindowTracker.get_default().get_window_app(window)?.get_id()
-  if (!isFirefoxApplication(trackedApplication)) return null
+  if (isPtyxisApplication(trackedApplication)) return trackedApplication
+  if (isFirefoxApplication(trackedApplication)) return trackedApplication
 
-  return trackedApplication
+  return null
 }
 
 function getPrimarySelectionText() {

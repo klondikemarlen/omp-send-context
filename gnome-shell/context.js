@@ -1,10 +1,16 @@
 const MAX_SELECTION_LENGTH = 128 * 1024
 const MAX_METADATA_LENGTH = 256
 
+const PTYXIS_APPLICATION_IDS = new Set([
+  "org.gnome.Ptyxis",
+  "org.gnome.Ptyxis.Devel",
+  "app.devsuite.Ptyxis",
+])
+
 export function isPtyxisApplication(application) {
-  return String(application ?? "")
-    .toLowerCase()
-    .includes("ptyxis")
+  if (typeof application !== "string") return false
+
+  return PTYXIS_APPLICATION_IDS.has(application.replace(/\.desktop$/, ""))
 }
 
 export function createEnvelope({ selectionText, application, windowTitle }) {
@@ -14,7 +20,10 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
 
   let boundedSelectionText = selectionText
   if (selectionText.length > MAX_SELECTION_LENGTH) {
-    boundedSelectionText = `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
+    // If the last available UTF-16 unit starts a pair, omit the whole character.
+    const splitsCharacter = selectionText.codePointAt(MAX_SELECTION_LENGTH - 1) > 0xffff
+    const end = splitsCharacter ? MAX_SELECTION_LENGTH - 1 : MAX_SELECTION_LENGTH
+    boundedSelectionText = `${selectionText.slice(0, end)}\n[selection truncated]`
   }
 
   const sanitizedApplicationName = sanitizeMetadata(application, "unknown application")
