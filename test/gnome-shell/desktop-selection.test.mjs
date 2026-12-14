@@ -27,7 +27,8 @@ async function createWorker(t, { output, exitStatus = 0, delayMs = 0 }) {
      stream.write_all(new Uint8Array([1]), null)
      stream.close(null)
 
-     const input = new Gio.DataInputStream({ base_stream: new GioUnix.InputStream({ fd: 0 }) })
+     const stdin = new GioUnix.InputStream({ fd: 0 })
+     const input = new Gio.DataInputStream({ base_stream: stdin })
      input.read_line_utf8(null)
 
      const delayMs = ${delayMs}

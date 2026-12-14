@@ -459,7 +459,9 @@ export function isContextEnvelope(value) {
 
   const { metadata } = value
   if (metadata === undefined) return true
-  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) return false
+  if (typeof metadata !== "object" || metadata === null || Array.isArray(metadata)) {
+    return false
+  }
 
   return (
     (metadata.url === undefined || typeof metadata.url === "string") &&

@@ -23,7 +23,8 @@ const PTYXIS_APPLICATION_IDS = new Set([
 
 export default class OmpSendContextExtension extends Extension {
   enable() {
-    this.session = new ShortcutSession(this.getSettings(), this.path)
+    const settings = this.getSettings()
+    this.session = new ShortcutSession(settings, this.path)
     this.session.start()
   }
 
