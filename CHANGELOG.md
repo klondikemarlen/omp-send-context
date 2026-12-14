@@ -55,6 +55,10 @@
 - **Choose your shortcut in Preferences.** Change or clear it without a terminal command. An upgrade keeps your existing binding; a fresh installation starts unassigned.
 - **Use the same keys in your editor.** The companion claims the shortcut only when Firefox or Ptyxis is focused. In other apps, the keys go to the app as usual.
 
+## 2.12.0
+
+- Start or stop routing diagnostics from OMP Settings, `/ide diagnostics on|off`, or the new `omp-send-context diagnostics` CLI. They use the same preference; `/ide diagnostics` still shows whether this console is recording and where.
+
 ## 2.11.1
 
 - Stop routing diagnostics for all consoles with `/ide diagnostics off`. The status message shows the command when recording is enabled.

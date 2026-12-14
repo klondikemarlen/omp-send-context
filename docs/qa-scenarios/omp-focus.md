@@ -106,6 +106,8 @@ Use two isolated fresh consoles with Send Context 2.9.0 or newer. Test the globa
 4. Exercise a session transition, later focus-out, and an independent restart. Verify diagnostics does not become a new routing/recovery path, and new consoles inherit the setting. `/ide diagnostics` and its autocomplete should show state/path without creating a missing bridge; run this after focus-only assertions because command entry itself is activity.
 5. Close the QA consoles and observe final events and settled files. Run logger regressions for privacy, bounded rotation, write failure, concurrent toggles, and independent registration files; integration regressions must cover a diagnostics-only toggle with a lost subscription so a hidden rebind cannot pass.
 
+For the 2.12.0 settings controls, keep the native Settings screen, console, and installed CLI in the same disposable profile and project. Toggle diagnostics on in Settings and read `diagnostics status` from the plugin CLI. Turn it off with `/ide diagnostics off` and reopen Settings to check the value. Turn it back on from the plugin CLI; check the recording state and a new log event in the running console. Exercise `/ide diagnostics on` with Tab completion, reject an invalid argument without changing the preference, and check the saved value in a fresh process. With a masking project override, distinguish what was saved from whether the console actually records.
+
 Record diagnostic behavior separately from routing reliability. A healthy capture or successful delivery during this scenario does not resolve an intermittent failure that has not been reproduced.
 
 ## Evidence and cleanup
