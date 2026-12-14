@@ -473,6 +473,7 @@ test("when the extension is disabled while Ptyxis holds the shortcut, it release
   // Assert
   assert.equal(typeof shortcutBeforeDisable, "function")
   assert.equal(harness.shortcut, undefined)
+  assert.deepEqual(harness.removedBindings, ["desktop-shortcut"])
 })
 
 test("when Mutter rejects registration, disabling does not remove an unregistered binding", (t) => {
@@ -559,6 +560,8 @@ test("when a removed callback arrives after focus returns, only the current bind
 test("when the blocklist changes during a Ptyxis capture, the pending selection still sends", async (t) => {
   // Arrange
   const harness = createExtensionHarness(t)
+  harness.setFocus(ptyxisWindow)
+  harness.setBlockedApplications([])
   harness.enable()
   harness.replyToClipboard = false
   const pending = harness.shortcut()
@@ -571,6 +574,7 @@ test("when the blocklist changes during a Ptyxis capture, the pending selection 
   // Assert
   assert.equal(harness.messages.length, 1)
   const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.equal(envelope.source, "ptyxis")
   assert.match(envelope.prompt, /pending terminal selection/)
 })
 
