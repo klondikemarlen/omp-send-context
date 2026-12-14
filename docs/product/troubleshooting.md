@@ -57,7 +57,7 @@ Starting in 2.10.3, look for `focus-in` around the time of the missed send in th
 
 After a misroute, report the approximate time, intended and actual `ompi` instance IDs, and whether a console was recently started or restarted. These controller IDs differ from the bridge identities in the logs. Preserve the relevant capture files before using `/ide` to recover, when practical. Review logs before sharing; session/process identities and timing are still metadata about your work.
 
-Disable capture globally with:
+To stop recording in all consoles without restarting them, run **`/ide diagnostics off`** in OMP Send Context 2.11.1 or later. Run `/ide diagnostics` without `off` to check the current console. From a shell, including with earlier versions, use:
 
 ```bash
 omp plugin config set omp-send-context diagnostics false

@@ -55,6 +55,10 @@
 - **Choose your shortcut in Preferences.** Change or clear it without a terminal command. An upgrade keeps your existing binding; a fresh installation starts unassigned.
 - **Use the same keys in your editor.** The companion claims the shortcut only when Firefox or Ptyxis is focused. In other apps, the keys go to the app as usual.
 
+## 2.11.1
+
+- Stop routing diagnostics for all consoles with `/ide diagnostics off`. The status message shows the command when recording is enabled. Existing logs are kept.
+
 ## 2.10.3
 
 - The OMP console's opt-in local routing log now explains why a focus report did or did not trigger selection. No extra desktop queries or remote telemetry.
