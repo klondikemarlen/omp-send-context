@@ -1,10 +1,14 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
 import { OmpBridgeClient } from "../../gnome-shell/bridge.js"
-import { createEnvelope, isPtyxisApplication } from "../../gnome-shell/context.js"
+import { createEnvelope } from "../../gnome-shell/context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "../../gnome-shell/firefox.js"
+import { SelectionCapture } from "../../gnome-shell/selection.js"
+import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
 import { startFirefoxService } from "./firefox-service.js"
+import { createSignals } from "./signals.js"
 
+const DESKTOP_ACCELERATOR = "<Ctrl><Shift>j"
 const action = ARGV[0]
 const [, extensionSourceBytes] = GLib.file_get_contents(ARGV[1])
 const extensionSource = new TextDecoder().decode(extensionSourceBytes)
@@ -19,9 +23,10 @@ const createExtension = Function(
   "Extension",
   "OmpBridgeClient",
   "createEnvelope",
-  "isPtyxisApplication",
   "handoffFirefoxContext",
   "isFirefoxApplication",
+  "SelectionCapture",
+  "sendDesktopSelection",
   `${extensionSource
     .replace(/^import .*$/gm, "")
     .replace("export default class", "class")}\nreturn OmpSendContextExtension`
@@ -32,7 +37,7 @@ const loggedErrors = []
 const extensionConsole = {
   error: (...values) => loggedErrors.push(values.join(" ")),
 }
-let keybindingCallback
+let keybinding
 const browserWindow = JSON.parse(ARGV[2] ?? "null")
 const desktopCalls = []
 let clipboardReads = 0
@@ -44,7 +49,7 @@ const Shell = {
   ActionMode: { NORMAL: 1 },
   WindowTracker: {
     get_default: () => ({
-      get_window_app: () => ({ get_id: () => browserWindow?.desktopId }),
+      get_window_app: (window) => window.desktopApp,
     }),
   },
 }
@@ -62,19 +67,36 @@ const St = {
 const Main = {
   sessionMode: { ...createSignals(), isLocked: false, isGreeter: false },
   wm: {
-    addKeybinding: (_name, _settings, _flags, _modes, callback) => {
-      keybindingCallback = callback
+    addKeybinding(name, settings, _flags, _modes, callback) {
+      keybinding = {
+        name,
+        settings,
+        callback,
+      }
       return 1
     },
-    removeKeybinding: () => {
-      keybindingCallback = null
+    removeKeybinding(name) {
+      if (keybinding?.name === name) {
+        keybinding = null
+      }
     },
   },
   notify: (_title, message) => notifications.push(message),
 }
 class Extension {
+  path = GLib.path_get_dirname(ARGV[1])
+
   getSettings() {
-    return {}
+    const settingsSignals = createSignals()
+    return {
+      ...settingsSignals,
+      get_strv(key) {
+        if (key === "desktop-shortcut") return [DESKTOP_ACCELERATOR]
+        if (key === "blocked-applications") return ["code.desktop", "devin-desktop.desktop"]
+
+        throw new Error(`Unknown GNOME setting: ${key}`)
+      },
+    }
   }
 }
 
@@ -84,6 +106,8 @@ const shellGlobal = {
     focus_window: {
       get_gtk_application_id: () => (browserWindow ? browserWindow.gtkId : "org.gnome.Ptyxis"),
       get_wm_class: () => browserWindow?.wmClass,
+      get_pid: () => 0,
+      desktopApp: { get_id: () => browserWindow?.desktopId },
       get_title: () => "Project terminal",
     },
   },
@@ -100,9 +124,10 @@ const ExtensionClass = createExtension(
   Extension,
   OmpBridgeClient,
   createEnvelope,
-  isPtyxisApplication,
   handoffFirefoxContext,
-  isFirefoxApplication
+  isFirefoxApplication,
+  SelectionCapture,
+  sendDesktopSelection
 )
 const extension = new ExtensionClass()
 extension.enable()
@@ -123,8 +148,26 @@ if (browserWindow) {
   print(JSON.stringify({ notifications, loggedErrors }))
 }
 
+function shortcutCallbackFor(accelerator) {
+  if (!keybinding) return
+
+  const { name, settings, callback } = keybinding
+  if (settings.get_strv(name).includes(accelerator)) {
+    return callback
+  }
+}
+
+function pressRegisteredShortcut(accelerator) {
+  const onShortcut = shortcutCallbackFor(accelerator)
+  if (!onShortcut) {
+    throw new Error(`No GNOME shortcut is registered for ${accelerator}`)
+  }
+
+  return onShortcut()
+}
+
 async function runPtyxisShortcut(action) {
-  const capture = keybindingCallback()
+  const capture = pressRegisteredShortcut(DESKTOP_ACCELERATOR)
 
   if (action === "stale-read-failure") {
     await Promise.resolve()
@@ -172,7 +215,7 @@ async function runDesktopShortcut(action) {
     if (method === "Commit") {
       if (action === "overlapping-press" && !alreadyPressedAgain) {
         alreadyPressedAgain = true
-        overlappingPresses.push(keybindingCallback())
+        overlappingPresses.push(pressRegisteredShortcut(DESKTOP_ACCELERATOR))
       } else if (action === "commit-declined") {
         invocation.return_dbus_error(
           "io.github.klondikemarlen.OmpSendContext.Firefox.Declined",
@@ -213,7 +256,7 @@ async function runDesktopShortcut(action) {
   }
 
   try {
-    await keybindingCallback?.()
+    await shortcutCallbackFor(DESKTOP_ACCELERATOR)?.()
     await Promise.all(overlappingPresses)
   } finally {
     for (const service of services) {
@@ -230,23 +273,6 @@ function changeFocus(window) {
 function changeLock(isLocked) {
   Main.sessionMode.isLocked = isLocked
   Main.sessionMode.emit("updated")
-}
-
-function createSignals() {
-  const callbacks = new Map()
-  return {
-    connectObject(signal, callback, owner) {
-      callbacks.set(owner, { signal, callback })
-    },
-    disconnectObject(owner) {
-      callbacks.delete(owner)
-    },
-    emit(signal) {
-      for (const subscription of callbacks.values()) {
-        if (subscription.signal === signal) subscription.callback()
-      }
-    },
-  }
 }
 
 async function waitForTeardownSignal() {
