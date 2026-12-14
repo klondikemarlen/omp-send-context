@@ -65,7 +65,7 @@ test("when creating an envelope with an empty selection, a selection error is th
   }
 
   // Act and Assert
-  assert.throws(() => createEnvelope(context), Error)
+  assert.throws(() => createEnvelope(context), /select text/i)
 })
 
 test("when a desktop selection exceeds the limit, only the bounded selection is sent", () => {
