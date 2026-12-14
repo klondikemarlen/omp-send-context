@@ -749,11 +749,19 @@ async function withOtherConsole(stateFile, run) {
   }
 }
 
-test("when ordinary focus selects a console, its local log distinguishes selection from delivery", async () => {
+test("when ordinary focus selects a console, its local log distinguishes selection from delivery", async (t) => {
+  // Arrange
+  const ptyxisVersion = process.env.PTYXIS_VERSION
+  if (ptyxisVersion !== undefined) {
+    delete process.env.PTYXIS_VERSION
+    t.after(() => {
+      process.env.PTYXIS_VERSION = ptyxisVersion
+    })
+  }
+
   await withBridge(
     0,
     async ({ handlers, stateFile, homeDirectory }) => {
-      // Arrange
       let reportInput
       const context = {
         hasUI: true,
@@ -792,7 +800,7 @@ test("when ordinary focus selects a console, its local log distinguishes selecti
         assert.ok(!events.includes("delivery"))
       })
     },
-    { pluginSettings: { diagnostics: true } }
+    { platform: "linux", pluginSettings: { diagnostics: true } }
   )
 })
 
