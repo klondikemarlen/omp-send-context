@@ -379,6 +379,7 @@ export default function ompSendContextExtension(pi) {
     focusRegistration?.recordFocus(focusNs)
 
     if (!checkForeground) {
+      routingDiagnostics?.record("foreground_not_required")
       selectOnActivity(observedAt)
       return
     }
@@ -393,11 +394,25 @@ export default function ompSendContextExtension(pi) {
     if (check.signal.aborted) return
 
     pendingForegroundCheck = undefined
-    if (foreground === true) selectOnActivity(observedAt)
+    if (foreground === true) {
+      routingDiagnostics?.record("foreground_confirmed")
+      selectOnActivity(observedAt)
+      return
+    }
+
+    if (foreground === false) {
+      routingDiagnostics?.record("foreground_inactive")
+      return
+    }
+
+    routingDiagnostics?.record("foreground_unknown")
   }
 
   function cancelForegroundCheck() {
-    pendingForegroundCheck?.abort()
+    if (!pendingForegroundCheck) return
+
+    routingDiagnostics?.record("foreground_cancelled")
+    pendingForegroundCheck.abort()
     pendingForegroundCheck = undefined
   }
 

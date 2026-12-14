@@ -54,6 +54,10 @@
 - **Choose your shortcut in Preferences.** Change or clear it without a terminal command. An upgrade keeps your existing binding; a fresh installation starts unassigned.
 - **Use the same keys in your editor.** The companion claims the shortcut only when Firefox or Ptyxis is focused. In other apps, the keys go to the app as usual.
 
+## 2.10.3
+
+- The OMP console's opt-in local routing log now explains why a focus report did or did not trigger selection. No extra desktop queries or remote telemetry.
+
 ## 2.10.2
 
 - Restore focus-only selection when OMP redirects output to its log. Displaying a background Ptyxis tab on GNOME must not redirect the next send away from the terminal you selected.
