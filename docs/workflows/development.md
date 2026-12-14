@@ -23,14 +23,17 @@ The root `package.json` owns the shared scripts and development dependencies. Th
 
 ## Local OMP and VS Code development
 
-Link the checkout as an OMP plugin and build the VS Code extension package:
+Keep the working Send Context installation available throughout development. On Linux, start a disposable OMP process with the checkout loaded explicitly:
 
 ```bash
-npm run package:vsix
-omp plugin link "$PWD"
+bin/qa-profile omp --no-extensions -e "$PWD/omp/index.js"
 ```
 
-Install the generated VSIX in the editor under development. The package command writes to `/tmp/omp-send-context-<version>.vsix`, outside the checkout. Restart OMP after source edits; on OMP 18.11.1, `/reload-plugins` refreshes resources and MCP state, not the loaded extension module. VS Code extension edits require rebuilding and reinstalling the VSIX, then reloading the editor window. An already-running OMP process or editor window retains its loaded extension code.
+`bin/qa-profile` starts the command in a new private home with its own OMP discovery records, runtime directory and D-Bus session. It does not inherit desktop displays, profile overrides or credentials. Paths to checkout files must be absolute. For several steps in the same profile, run `bin/qa-profile sh` and finish them before exiting. The profile is removed when the foreground command exits. This is profile isolation, not a security sandbox.
+
+Use this profile for development OMP processes, including headless probes that load the plugin. Restart only the test process after source edits. Never link into, uninstall from, or restart the working profile for QA. Do not use process-name cleanup. For real desktop shortcuts or authenticated sessions, use a separate test account rather than reconnecting the disposable profile to the everyday session bus or copying credentials.
+
+For editor changes, `npm run package:vsix` writes `/tmp/omp-send-context-<version>.vsix`. Install it and reload the editor window only in the test account.
 
 For an installed product rather than a linked checkout, follow the [user installation instructions](../product/editor.md).
 

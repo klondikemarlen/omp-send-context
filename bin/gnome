@@ -158,13 +158,12 @@ function testGnomeExtension() {
     process.exit(1)
   }
 
-  runCommand("dbus-run-session", [
-    "--",
+  runCommand(join(repositoryRoot, "bin", "qa-profile"), [
     "gnome-shell-test-tool",
     "--headless",
     "--extension",
     archivePath,
-    "test/gnome-shell/activation.js",
+    join(repositoryRoot, "test/gnome-shell/activation.js"),
   ])
 }
 

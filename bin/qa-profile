@@ -1,0 +1,20 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -eq 0 ]; then
+  echo 'Usage: bin/qa-profile command [argument ...]' >&2
+  exit 2
+fi
+
+umask 077
+profile=$(mktemp -d /tmp/omp-qa.XXXXXXXX)
+trap 'rm -rf -- "$profile"' EXIT
+mkdir "$profile/home" "$profile/runtime" "$profile/tmp"
+cd "$profile/home"
+
+# Allowlist the environment: inherited OMP paths, display sockets and bus
+# addresses can point at the working desktop even when HOME is private.
+env -i PATH="$PATH" HOME="$profile/home" TMPDIR="$profile/tmp" \
+  XDG_RUNTIME_DIR="$profile/runtime" PI_CODING_AGENT_DIR="$profile/home/.omp/agent" \
+  OMP_CONTEXT_BRIDGE_PORT=0 \
+  dbus-run-session -- "$@"
