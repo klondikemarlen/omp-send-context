@@ -30,7 +30,7 @@ Firefox owns its selected text, tab identity and delivery. Shell asks one connec
 For desktop selections:
 
 - `extension.js` owns GNOME Shell lifecycle and focused-window interaction, including the user-invoked shortcut and notification.
-- `context.js` shapes Ptyxis and generic desktop handoffs without attributing one source’s selection to another.
+- `context.js` labels each handoff by its capture route: **Ptyxis terminal** or **GNOME desktop application**. The Ptyxis label does not identify which application owns PRIMARY.
 - `bridge.js` reads and validates OMP bridge state, then sends the authenticated envelope using GJS's Gio, GLib, and Soup APIs.
 
 Each asynchronous capture is scoped to the Shell-side session that started it. Once that session is invalidated, later completions and errors are ignored rather than notifying or logging stale work. Closing the bridge client is idempotent and aborts in-flight HTTP requests; it cannot retract a handoff the local OMP bridge has already accepted.
