@@ -54,6 +54,7 @@ export default function ompSendContextExtension(pi) {
       const choices = [
         ["status", "Show this console's loaded plugin version and bridge endpoint"],
         ["diagnostics", "Show this console's passive routing diagnostic status"],
+        ["diagnostics off", "Stop routing diagnostics for all consoles"],
       ]
       const matchingChoices = choices
         .filter(([value]) => value.startsWith(argumentPrefix.toLowerCase()))
@@ -65,13 +66,9 @@ export default function ompSendContextExtension(pi) {
         return
       }
       const argument = args.trim()
-      if (argument === "diagnostics") {
-        const status = routingDiagnostics?.enabled ? "enabled" : "disabled"
-        const logPath = routingDiagnostics?.path ?? "not created"
-        ctx.ui.notify(
-          `Routing diagnostics are ${status}; PID ${process.pid}; log: ${logPath}.`,
-          "info"
-        )
+      const [command, ...options] = argument.split(/\s+/)
+      if (command === "diagnostics") {
+        await handleDiagnosticsCommand(options, ctx)
         return
       }
       const claimedAt = Date.now()
@@ -209,6 +206,40 @@ export default function ompSendContextExtension(pi) {
     } else if (setting === false) {
       disableFocusClaiming()
     }
+  }
+
+  async function handleDiagnosticsCommand(options, ctx) {
+    if (options.length === 0) {
+      const enabled = routingDiagnostics?.enabled === true
+      const status = enabled ? "enabled" : "disabled"
+      const logPath = routingDiagnostics?.path ?? "not created"
+      const hint = enabled ? " Stop for all consoles: /ide diagnostics off" : ""
+      ctx.ui.notify(
+        `Routing diagnostics are ${status}; PID ${process.pid}; log: ${logPath}.${hint}`,
+        "info"
+      )
+      return
+    }
+
+    if (options.length !== 1 || options[0] !== "off") {
+      ctx.ui.notify("Usage: /ide diagnostics [off]", "warning")
+      return
+    }
+
+    const args = ["plugin", "config", "set", PLUGIN_NAME, "diagnostics", "false"]
+    try {
+      const result = await pi.exec("omp", args, { timeout: 10000 })
+      if (result.code !== 0) throw new Error("Settings command failed")
+    } catch {
+      ctx.ui.notify(
+        `Could not turn off routing diagnostics. In a shell, run: omp ${args.join(" ")}`,
+        "error"
+      )
+      return
+    }
+
+    await refreshPluginSettings(pi)
+    ctx.ui.notify("Routing diagnostics turned off for all consoles.", "info")
   }
 
   async function readPluginSettings() {
