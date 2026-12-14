@@ -122,7 +122,7 @@ function createExtensionHarness(t) {
     ActionMode: { NORMAL: 1 },
     WindowTracker: {
       get_default: () => ({
-        get_window_app: () => null,
+        get_window_app: (window) => window.desktopApp,
       }),
     },
   }
@@ -272,6 +272,27 @@ test("when enabled and a Ptyxis selection is sent, the bridge receives it", asyn
   assert.equal(harness.messages.length, 1)
   assert.equal(harness.messages[0].uri, "http://127.0.0.1:47687/context")
   assert.equal(harness.notifications.length, 1)
+})
+
+test("when only the window tracker identifies Ptyxis, the shortcut delivers the terminal selection", async (t) => {
+  // Arrange
+  const harness = createExtensionHarness(t)
+  harness.setFocus({
+    get_gtk_application_id: () => null,
+    get_wm_class: () => null,
+    get_title: () => "Tracked terminal",
+    desktopApp: { get_id: () => "org.gnome.Ptyxis.desktop" },
+  })
+  harness.enable()
+
+  // Act
+  await harness.shortcut()
+
+  // Assert
+  assert.equal(harness.messages.length, 1)
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.equal(envelope.metadata.application, "org.gnome.Ptyxis.desktop")
+  assert.match(envelope.prompt, /selected terminal text/)
 })
 
 test("when clipboard selection arrives after disable and re-enable, stale work is ignored", async (t) => {

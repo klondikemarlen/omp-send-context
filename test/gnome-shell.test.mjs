@@ -36,6 +36,41 @@ test("when checking an application name, Ptyxis is recognized and other terminal
   assert.equal(isOtherTerminalPtyxis, false)
 })
 
+test("when checking desktop IDs, only exact supported Ptyxis identities match", () => {
+  for (const id of ["org.gnome.Ptyxis", "org.gnome.Ptyxis.Devel", "app.devsuite.Ptyxis"]) {
+    assert.equal(isPtyxisApplication(id), true)
+    assert.equal(isPtyxisApplication(`${id}.desktop`), true)
+  }
+  assert.equal(isPtyxisApplication("org.example.PtyxisEditor.desktop"), false)
+})
+
+test("when the terminal selection limit splits an emoji, the handoff omits the whole emoji", () => {
+  // Arrange
+  const prefix = "a".repeat(128 * 1024 - 1)
+  const context = {
+    selectionText: `${prefix}\u{1f642}`,
+    application: "org.gnome.Ptyxis",
+    windowTitle: "Terminal",
+  }
+
+  // Act
+  const { prompt } = createEnvelope(context)
+
+  // Assert
+  assert.equal(
+    prompt,
+    [
+      "# OMP Agent Handoff",
+      "## Ptyxis terminal",
+      "- Application: org.gnome.Ptyxis",
+      "- Window: Terminal",
+      "## Selected text",
+      `\`\`\`\n${prefix}\n[selection truncated]\n\`\`\``,
+      "",
+    ].join("\n\n")
+  )
+})
+
 test("when creating an envelope with an empty selection, a selection error is thrown", () => {
   // Arrange
   const context = {
