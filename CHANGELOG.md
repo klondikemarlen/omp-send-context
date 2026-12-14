@@ -57,7 +57,7 @@
 
 ## 2.11.1
 
-- Stop routing diagnostics for all consoles with `/ide diagnostics off`. The status message shows the command when recording is enabled. Existing logs are kept.
+- Stop routing diagnostics for all consoles with `/ide diagnostics off`. The status message shows the command when recording is enabled.
 
 ## 2.10.3
 

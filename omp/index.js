@@ -239,10 +239,7 @@ export default function ompSendContextExtension(pi) {
     }
 
     await refreshPluginSettings(pi)
-    ctx.ui.notify(
-      "Routing diagnostics turned off for all consoles. Existing logs are kept.",
-      "info"
-    )
+    ctx.ui.notify("Routing diagnostics turned off for all consoles.", "info")
   }
 
   async function readPluginSettings() {

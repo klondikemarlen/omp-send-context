@@ -63,4 +63,6 @@ To stop recording in all consoles without restarting them, run **`/ide diagnosti
 omp plugin config set omp-send-context diagnostics false
 ```
 
-Disabling stops diagnostic sampling and writing without changing routing or removing the existing logs. The registration-ownership fix keeps headless subagents from taking over or closing a UI console's bridge; restarting child sessions is not a routing workaround. Diagnostics remains available for investigating other intermittent failures tracked in [issue #193](https://github.com/klondikemarlen/omp-send-context/issues/193).
+Turning diagnostics off does not clear the log directory or change routing. The final events can rotate a full log under the usual two-file limit. Copy both files before stopping if you need to preserve the oldest entries.
+
+The registration-ownership fix keeps headless subagents from taking over or closing a UI console's bridge; restarting child sessions is not a routing workaround. Diagnostics remains available for investigating other intermittent failures tracked in [issue #193](https://github.com/klondikemarlen/omp-send-context/issues/193).
