@@ -749,6 +749,53 @@ async function withOtherConsole(stateFile, run) {
   }
 }
 
+test("when ordinary focus selects a console, its local log distinguishes selection from delivery", async () => {
+  await withBridge(
+    0,
+    async ({ handlers, stateFile, homeDirectory }) => {
+      // Arrange
+      let reportInput
+      const context = {
+        hasUI: true,
+        ui: {
+          onTerminalInput(handler) {
+            reportInput = handler
+            return () => {}
+          },
+        },
+      }
+      await handlers.get("session_start")({}, context)
+      const directory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      const [filename] = await fs.readdir(directory)
+      await withOtherConsole(stateFile, async (otherConsole) => {
+        // Act
+        reportInput("\x1b[I")
+        await waitFor(
+          async () =>
+            JSON.parse(await fs.readFile(stateFile, "utf8")).endpoint !== otherConsole.endpoint
+        )
+        await handlers.get("session_shutdown")()
+
+        // Assert
+        const records = (await fs.readFile(path.join(directory, filename), "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+        const focusIndex = records.findIndex((record) => record.details?.operation === "focus-in")
+        assert.notEqual(focusIndex, -1)
+        const events = records.slice(focusIndex + 1).map((record) => record.event)
+        assert.deepEqual(
+          events.filter((event) => event.startsWith("foreground_")),
+          ["foreground_not_required"]
+        )
+        assert.ok(events.indexOf("claim_completed") > events.indexOf("foreground_not_required"))
+        assert.ok(!events.includes("delivery"))
+      })
+    },
+    { pluginSettings: { diagnostics: true } }
+  )
+})
+
 test("when typing in an already-focused console, it selects without treating probes as activity", async () => {
   await withBridge(BASE_PORT + 30, async ({ handlers, stateFile }) => {
     // Arrange
