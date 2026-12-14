@@ -37,11 +37,16 @@ test("when checking an application name, Ptyxis is recognized and other terminal
 })
 
 test("when checking desktop IDs, only exact supported Ptyxis identities match", () => {
-  for (const id of ["org.gnome.Ptyxis", "org.gnome.Ptyxis.Devel", "app.devsuite.Ptyxis"]) {
-    assert.equal(isPtyxisApplication(id), true)
-    assert.equal(isPtyxisApplication(`${id}.desktop`), true)
-  }
-  assert.equal(isPtyxisApplication("org.example.PtyxisEditor.desktop"), false)
+  // Arrange
+  const supportedIds = ["org.gnome.Ptyxis", "org.gnome.Ptyxis.Devel", "app.devsuite.Ptyxis"]
+  const supportedNames = supportedIds.flatMap((id) => [id, `${id}.desktop`])
+  const applicationNames = [...supportedNames, "org.example.PtyxisEditor.desktop"]
+
+  // Act
+  const recognizedNames = applicationNames.filter(isPtyxisApplication)
+
+  // Assert
+  assert.deepEqual(recognizedNames, supportedNames)
 })
 
 test("when the terminal selection limit splits an emoji, the handoff omits the whole emoji", () => {
