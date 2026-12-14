@@ -185,6 +185,28 @@ test("when /ide status runs, it reports the loaded version and this console's en
   })
 })
 
+test("when a diagnostics argument is invalid, it does not claim a context destination", async () => {
+  await withBridge(0, async ({ commands, stateFile }) => {
+    // Arrange
+    const warnings = []
+    const context = {
+      hasUI: true,
+      ui: {
+        notify(message, level) {
+          if (level === "warning") warnings.push(message)
+        },
+      },
+    }
+
+    // Act
+    await commands.get("ide").handler("diagnostics of", context)
+
+    // Assert
+    assert.match(warnings[0], /\/ide diagnostics/)
+    await assert.rejects(fs.access(stateFile), { code: "ENOENT" })
+  })
+})
+
 test("when a structured Markdown prompt arrives, the bridge adds an edit separator", async () => {
   await withBridge(BASE_PORT + 23, async ({ handlers, stateFile }) => {
     // Arrange
