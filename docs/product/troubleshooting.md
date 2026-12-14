@@ -49,7 +49,7 @@ Logs are local JSON Lines files under `~/.omp/agent/send-context-diagnostics/`, 
 
 Capture includes lifecycle events, timestamps, PID and bridge identity, loaded version, session identity, subscription/guard state, activity claims, delivery outcomes, and coarse input categories. It excludes typed characters, prompt/context contents, bearer tokens, credentials, working directories, session-file paths, and arbitrary error text. Diagnostics never queries the terminal, generates input, claims routing, or repairs a subscription. Snapshot sampling reads local state without health probes; it is not proof of successful editor delivery.
 
-Starting in 2.10.3, look for `focus-in` in the intended console's log. If it is absent while capture is enabled, that console did not record the terminal focus report. If it is present, the next foreground decision explains what happened:
+Starting in 2.10.3, look for `focus-in` around the time of the missed send in the intended console's log. If it is absent while capture is enabled, that console did not record a focus report at that time. If a second `focus-in` interrupts a pending check, the log records the new `focus-in` first, then `foreground_cancelled` for the **previous** check. Continue reading for the newer report's outcome:
 
 - `foreground_confirmed`: GNOME reported an active Ptyxis window. `foreground_not_required`: ordinary terminal focus applied without a desktop check. In either case, look for a later `claim_completed` and then `delivery`; the decision alone proves neither.
 - `foreground_inactive`: Ptyxis was not active. `foreground_unknown`: GNOME could not establish whether it was active. Neither result selects the console.
