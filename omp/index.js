@@ -262,7 +262,7 @@ export default function ompSendContextExtension(pi) {
 
     if (diagnosticsSettingsScope !== undefined) {
       diagnosticsSettingsScope.stop()
-      void routingDiagnostics.setEnabled(false)
+      routingDiagnostics.setEnabled(false)
     }
 
     function refresh() {

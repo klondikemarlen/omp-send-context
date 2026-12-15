@@ -19,7 +19,7 @@ export function watchDiagnosticsSettings(cwd, refresh) {
 
     timer = setTimeout(() => {
       timer = undefined
-      void refreshUntilCurrent()
+      refreshUntilCurrent()
     }, SETTINGS_CHANGE_DEBOUNCE)
   }
 
