@@ -1,10 +1,10 @@
 # VS Code-compatible editor
 
-Use the editor client when you want to send the active VS Code or Devin Desktop selection to OMP. The default shortcut is `Ctrl+Alt+J` on Linux and Windows, or `Cmd+Alt+J` on macOS. It is available while an editor has focus.
+Use the editor client when you want to send the active VS Code or Devin Desktop selection to OMP. The default shortcut is `Ctrl+Alt+J` on Linux and Windows, or `Cmd+Alt+J` on macOS. It is available while the text editor has focus. To change it, find **OMP Context: Insert Editor Context** in Keyboard Shortcuts.
 
 ## Install or update
 
-The Marketplace extension is **Oh My Pi Send Context** (`klondikemarlen.omp-send-context`). Install it through the client's Extensions view or CLI:
+The [Marketplace extension](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context) is **OMP Send Context** (`klondikemarlen.omp-send-context`). It requires VS Code 1.94 or newer and also works in Devin Desktop. Install it through the client's Extensions view or CLI:
 
 ```bash
 # Devin Desktop
@@ -20,7 +20,7 @@ Marketplace installs normally update automatically unless extension auto-update 
 devin-desktop --list-extensions --show-versions | grep '^klondikemarlen.omp-send-context@'
 ```
 
-The editor extension and OMP plugin are separate installs. Install or update the OMP plugin from GitHub with:
+The editor extension and OMP plugin are separate installs. For direct delivery, run OMP in the same environment as the editor extension host so the client can reach its local bridge. Install or update the OMP plugin from GitHub with:
 
 ```bash
 omp plugin install github:klondikemarlen/omp-send-context

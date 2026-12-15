@@ -17,7 +17,7 @@ Do not publish an unchanged integration as a side effect of releasing another on
 
 ## GNOME Shell companion
 
-The Ptyxis-only companion is distributed through [GNOME Extensions](https://extensions.gnome.org/extension/10625/omp-send-context/). Version 8 was approved for GNOME Shell 50 on October 21, 2026; its [review record](https://extensions.gnome.org/review/76899) establishes approval, not just upload acceptance. Released installation and selection limits belong in the [product guide](/docs/product/gnome-shell.md).
+The GNOME Shell companion is distributed through [GNOME Extensions](https://extensions.gnome.org/extension/10625/omp-send-context/). Check the public listing and the version's review record to distinguish approval from upload acceptance. Released installation and selection limits belong in the [product guide](/docs/product/gnome-shell.md).
 
 **Future uploads remain paused.** `upload-gnome.mjs` remains deliberately disabled and stops before prompting for upload credentials or making network requests. Approval of an existing version does not authorize another upload. Do not remove or bypass that safeguard as part of local QA or another integration's release.
 

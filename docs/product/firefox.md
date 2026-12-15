@@ -57,7 +57,7 @@ npm run install:firefox-host -- --sandboxed
 
 The checkout installer creates `~/.local/share/omp-send-context/omp_send_context-host` and registers `~/.mozilla/native-messaging-hosts/omp_send_context.json`. The manifest allowlists the extension ID `omp-send-context@klondikemarlen.github.io`. Do not copy it into `~/snap/firefox/` or another sandbox-private directory; the proxy discovers the normal host-manifest location.
 
-The optional GNOME handoff uses a second allowlisted native host, `omp_send_context_desktop`, in the same manifest directory. For checkout installs, its executable needs `/usr/bin/python3` with Gio (`python3-gi` and `gir1.2-glib-2.0` on Ubuntu). It carries shortcut requests, not selected text. Ordinary Firefox sends do not need this receiver.
+The optional [GNOME desktop shortcut](gnome-shell.md#send-from-firefox) uses a second allowlisted native host, `omp_send_context_desktop`, in the same manifest directory. For checkout installs, its executable needs `/usr/bin/python3` with Gio (`python3-gi` and `gir1.2-glib-2.0` on Ubuntu). It carries shortcut requests, not selected text. Ordinary Firefox sends do not need this receiver.
 
 After host registration, start a fresh OMP process and restart Firefox if it has not picked up the registration. Native delivery requires both the Firefox add-on and this host. For troubleshooting delivery, see [Troubleshooting](troubleshooting.md).
 
