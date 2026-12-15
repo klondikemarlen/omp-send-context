@@ -6,7 +6,7 @@ export function createConsoleDiagnosticsSettings(exec) {
   let queue = Promise.resolve()
 
   function watch(cwd, recorder) {
-    if (currentScope?.cwd === cwd) return
+    if (currentScope?.cwd === cwd) return currentScope.ready
 
     if (currentScope !== undefined) {
       currentScope.stop()
@@ -19,7 +19,8 @@ export function createConsoleDiagnosticsSettings(exec) {
 
     const stop = watchDiagnosticsSettings(cwd, refresh)
     currentScope = { cwd, recorder, stop }
-    return refresh()
+    currentScope.ready = refresh()
+    return currentScope.ready
   }
 
   function update(cwd, action) {

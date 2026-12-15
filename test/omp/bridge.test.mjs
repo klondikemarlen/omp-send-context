@@ -407,6 +407,41 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
   )
 })
 
+test("when a session switches during its project's initial diagnostics read, the new session records the switch", async () => {
+  let finishRead
+  const preference = new Promise((resolve) => {
+    finishRead = resolve
+  })
+  await withBridge(
+    0,
+    async ({ handlers, homeDirectory, stateFile }) => {
+      // Arrange
+      const first = { hasUI: true, cwd: homeDirectory, ui: {} }
+      const second = { hasUI: true, cwd: homeDirectory, ui: {} }
+      const logs = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      const startup = handlers.get("session_start")({}, first)
+      try {
+        await waitFor(() => fs.stat(stateFile).catch(() => false))
+
+        // Act
+        const switching = handlers.get("session_switch")({}, second)
+        finishRead({ code: 0, stdout: '{"diagnostics":true}' })
+        await switching
+
+        // Assert
+        const [file] = await fs.readdir(logs)
+        await waitFor(async () =>
+          (await fs.readFile(path.join(logs, file), "utf8")).includes('"event":"session_switch"')
+        )
+      } finally {
+        finishRead({ code: 0, stdout: '{"diagnostics":true}' })
+        await startup
+      }
+    },
+    { settingsExec: () => preference }
+  )
+})
+
 test("when OMP rejects a diagnostics write, the console keeps recording", async () => {
   await withBridge(
     0,

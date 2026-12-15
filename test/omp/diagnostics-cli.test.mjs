@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFile } from "node:child_process"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { delimiter, join } from "node:path"
 import test from "node:test"
@@ -40,7 +40,16 @@ process.stdout.write(result.stdout)
   )
 
   const env = { ...process.env, PATH: `${bin}${delimiter}${process.env.PATH}` }
-  return (action) => run(process.execPath, [cli, "diagnostics", action], { cwd: directory, env })
+  function runDiagnostics(action) {
+    return run(process.execPath, [cli, "diagnostics", action], { cwd: directory, env })
+  }
+
+  async function savedPreference() {
+    const profile = JSON.parse(await readFile(lockFile, "utf8"))
+    return profile.settings["omp-send-context"].diagnostics
+  }
+
+  return { diagnostics: runDiagnostics, savedPreference }
 }
 
 test(
@@ -48,12 +57,13 @@ test(
   { skip: process.platform === "win32" },
   async (t) => {
     // Arrange
-    const diagnostics = await createIsolatedCli(t, { diagnostics: false })
+    const { diagnostics, savedPreference } = await createIsolatedCli(t, { diagnostics: false })
 
     // Act
     await diagnostics("on")
 
     // Assert
+    assert.equal(await savedPreference(), true)
     const { stdout } = await diagnostics("status")
     assert.match(stdout, /Routing diagnostics are on in this directory/)
   }
@@ -64,13 +74,14 @@ test(
   { skip: process.platform === "win32" },
   async (t) => {
     // Arrange
-    const diagnostics = await createIsolatedCli(t, { diagnostics: true })
+    const { diagnostics, savedPreference } = await createIsolatedCli(t, { diagnostics: true })
 
     // Act
     const invalid = diagnostics("of")
 
     // Assert
     await assert.rejects(invalid, { code: 2, stderr: /^Usage: omp-send-context diagnostics/ })
+    assert.equal(await savedPreference(), true)
     const { stdout } = await diagnostics("status")
     assert.match(stdout, /Routing diagnostics are on in this directory/)
   }
