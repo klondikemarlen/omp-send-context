@@ -9,6 +9,7 @@ loadExtension({
   registerFlag() {},
   registerCommand() {},
   getFlag() {},
+  exec: async () => ({ code: 0, stdout: '{"diagnostics":false}', stderr: "" }),
   on(name, handler) {
     handlers.set(name, handler)
   },

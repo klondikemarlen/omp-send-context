@@ -408,6 +408,10 @@ export function createRoutingDiagnostics({
       return requestedEnabled
     },
 
+    get recording() {
+      return requestedEnabled && timer !== undefined
+    },
+
     get path() {
       return lastUsablePath
     },

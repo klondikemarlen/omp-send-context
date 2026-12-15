@@ -1,0 +1,32 @@
+#!/usr/bin/env node
+import {
+  describeDiagnosticsSetting,
+  DIAGNOSTICS_ACTIONS,
+  runDiagnosticsSettings,
+} from "../omp/run-diagnostics-settings.js"
+
+const USAGE = "Usage: omp-send-context diagnostics <status|on|off>"
+const args = process.argv.slice(2)
+const [command, action] = args
+
+if (
+  (args.length === 1 && command === "--help") ||
+  (args.length === 2 && command === "diagnostics" && action === "--help")
+) {
+  console.log(USAGE)
+} else if (
+  args.length !== 2 ||
+  command !== "diagnostics" ||
+  !DIAGNOSTICS_ACTIONS.includes(action)
+) {
+  console.error(USAGE)
+  process.exitCode = 2
+} else {
+  try {
+    const result = await runDiagnosticsSettings(action)
+    console.log(describeDiagnosticsSetting(result))
+  } catch (error) {
+    console.error(error.message)
+    process.exitCode = 1
+  }
+}

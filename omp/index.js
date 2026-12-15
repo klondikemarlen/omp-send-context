@@ -10,6 +10,13 @@ import { createTerminalFocusObserver } from "./terminal-focus.js"
 import { enableTerminalFocusReports } from "./terminal-focus-mode.js"
 import { registerTerminalFocus } from "./terminal-focus-registration.js"
 import { createRoutingDiagnostics } from "./routing-diagnostics.js"
+import {
+  describeDiagnosticsSetting,
+  DIAGNOSTICS_ACTIONS,
+  DiagnosticsWriteError,
+  runDiagnosticsSettings,
+} from "./run-diagnostics-settings.js"
+import { watchDiagnosticsSettings } from "./watch-diagnostics-settings.js"
 
 const PLUGIN_NAME = "omp-send-context"
 const PLUGINS_LOCK_FILE = join(process.env.HOME ?? "", ".omp", "plugins", "omp-plugins.lock.json")
@@ -37,8 +44,9 @@ export default function ompSendContextExtension(pi) {
   let pendingClaimedAt = 0
   let focusSettingsGeneration = 0
   let routingDiagnostics
+  let diagnosticsSettingsScope
+  let diagnosticsSettingsQueue = Promise.resolve()
   let observedFocusSetting
-  let observedDiagnosticsSetting
 
   pi.setLabel("Send Context to OMP")
 
@@ -53,8 +61,10 @@ export default function ompSendContextExtension(pi) {
     getArgumentCompletions: (argumentPrefix) => {
       const choices = [
         ["status", "Show this console's loaded plugin version and bridge endpoint"],
-        ["diagnostics", "Show this console's passive routing diagnostic status"],
-        ["diagnostics off", "Stop routing diagnostics for all consoles"],
+        ["diagnostics", "Show effective routing diagnostics and this console's log"],
+        ["diagnostics status", "Show effective routing diagnostics and this console's log"],
+        ["diagnostics on", "Enable routing diagnostics in this OMP profile"],
+        ["diagnostics off", "Disable routing diagnostics in this OMP profile"],
       ]
       const matchingChoices = choices
         .filter(([value]) => value.startsWith(argumentPrefix.toLowerCase()))
@@ -118,6 +128,8 @@ export default function ompSendContextExtension(pi) {
     }
     pendingClaimedAt = 0
     stopFocusSettingsWatcher()
+    diagnosticsSettingsScope?.stop()
+    diagnosticsSettingsScope = undefined
     disableFocusClaiming()
     activeContext = undefined
     await closeServer()
@@ -169,10 +181,12 @@ export default function ompSendContextExtension(pi) {
         mode: activeContext?.mode,
       }),
     })
-    startPluginSettingsWatcher(pi)
+    startFocusSettingsWatcher(pi)
+    const diagnosticsReady = watchConsoleDiagnostics(ctx)
     resetFocusInput()
-    await refreshPluginSettings(pi)
-    routingDiagnostics.record(event)
+    await refreshObservedFocusSetting(pi)
+    await diagnosticsReady
+    routingDiagnostics?.record(event)
     await refreshFocusClaiming(pi)
     await ensureServer()
     if (pendingClaimedAt > 0) {
@@ -190,8 +204,7 @@ export default function ompSendContextExtension(pi) {
     }
 
     const generation = ++focusSettingsGeneration
-    const settings = await readPluginSettings()
-    const setting = settings?.focus
+    const setting = await readFocusSetting()
     if (generation !== focusSettingsGeneration || activeContext === undefined) {
       return
     }
@@ -209,88 +222,126 @@ export default function ompSendContextExtension(pi) {
   }
 
   async function handleDiagnosticsCommand(options, ctx) {
-    if (options.length === 0) {
-      const enabled = routingDiagnostics?.enabled === true
-      const status = enabled ? "enabled" : "disabled"
-      const logPath = routingDiagnostics?.path ?? "not created"
-      const hint = enabled ? " Stop for all consoles: /ide diagnostics off" : ""
+    const [action = "status"] = options
+    if (options.length > 1 || !DIAGNOSTICS_ACTIONS.includes(action)) {
+      ctx.ui.notify("Usage: /ide diagnostics [status|on|off]", "warning")
+      return
+    }
+
+    let result
+    try {
+      result = await refreshConsoleDiagnostics(ctx.cwd ?? process.cwd(), action)
+    } catch (error) {
+      ctx.ui.notify(error.message, "error")
+      return
+    }
+
+    const message = describeDiagnosticsSetting(result)
+    const logPath = routingDiagnostics?.path ?? "not created"
+    const captureStatus = routingDiagnostics?.recording ? "recording" : "not recording"
+    const details = `This console: ${captureStatus}; PID ${process.pid}; log: ${logPath}.`
+    if (result.saved !== undefined && result.saved !== result.enabled) {
+      ctx.ui.notify(`${message} ${details}`, "warning")
+      return
+    }
+
+    if (action === "status") {
+      const nextAction = result.enabled ? "off" : "on"
       ctx.ui.notify(
-        `Routing diagnostics are ${status}; PID ${process.pid}; log: ${logPath}.${hint}`,
+        `${message} ${details} Change this profile: /ide diagnostics ${nextAction}`,
         "info"
       )
       return
     }
-
-    if (options.length !== 1 || options[0] !== "off") {
-      ctx.ui.notify("Usage: /ide diagnostics [off]", "warning")
-      return
-    }
-
-    const args = ["plugin", "config", "set", PLUGIN_NAME, "diagnostics", "false"]
-    try {
-      const result = await pi.exec("omp", args, { timeout: 10000 })
-      if (result.code !== 0) throw new Error("Settings command failed")
-    } catch {
-      ctx.ui.notify(
-        `Could not turn off routing diagnostics. In a shell, run: omp ${args.join(" ")}`,
-        "error"
-      )
-      return
-    }
-
-    await refreshPluginSettings(pi)
-    ctx.ui.notify("Routing diagnostics turned off for all consoles.", "info")
+    ctx.ui.notify(`${message} ${details}`, "info")
   }
 
-  async function readPluginSettings() {
+  function watchConsoleDiagnostics(ctx) {
+    const cwd = ctx.cwd ?? process.cwd()
+    if (diagnosticsSettingsScope?.cwd === cwd) return
+
+    if (diagnosticsSettingsScope !== undefined) {
+      diagnosticsSettingsScope.stop()
+      void routingDiagnostics.setEnabled(false)
+    }
+
+    function refresh() {
+      return refreshConsoleDiagnostics(cwd, "status").catch(() => {})
+    }
+
+    diagnosticsSettingsScope = {
+      cwd,
+      stop: watchDiagnosticsSettings(cwd, refresh),
+    }
+    return refresh()
+  }
+
+  function refreshConsoleDiagnostics(cwd, action) {
+    const scope = diagnosticsSettingsScope
+    const operation = diagnosticsSettingsQueue.then(async () => {
+      let result
+      try {
+        result = await runDiagnosticsSettings(action, { cwd, exec: pi.exec })
+      } catch (error) {
+        if (!(error instanceof DiagnosticsWriteError)) {
+          await applyConsoleDiagnostics(scope, cwd, false)
+        }
+        throw error
+      }
+      await applyConsoleDiagnostics(scope, cwd, result.enabled)
+      return result
+    })
+    diagnosticsSettingsQueue = operation.catch(() => {})
+    return operation
+  }
+
+  function applyConsoleDiagnostics(scope, cwd, enabled) {
+    if (
+      scope?.cwd !== cwd ||
+      scope !== diagnosticsSettingsScope ||
+      routingDiagnostics.enabled === enabled
+    ) {
+      return
+    }
+    routingDiagnostics.record("settings_changed")
+    return routingDiagnostics.setEnabled(enabled)
+  }
+
+  async function readFocusSetting() {
     try {
       const config = JSON.parse(await readFile(PLUGINS_LOCK_FILE, "utf8"))
-      const settings = config.settings?.[PLUGIN_NAME] ?? {}
-      return {
-        focus:
-          settings.claimIdeContextOnFocus === undefined
-            ? DEFAULT_CLAIM_IDE_CONTEXT_ON_FOCUS
-            : settings.claimIdeContextOnFocus === true,
-        diagnostics: settings.diagnostics === true,
-      }
+      const setting = config.settings?.[PLUGIN_NAME]?.claimIdeContextOnFocus
+      if (setting === undefined) return DEFAULT_CLAIM_IDE_CONTEXT_ON_FOCUS
+
+      return setting === true
     } catch (error) {
-      if (error?.code !== "ENOENT") {
-        return undefined
-      }
-      return { focus: DEFAULT_CLAIM_IDE_CONTEXT_ON_FOCUS, diagnostics: false }
+      if (error?.code === "ENOENT") return DEFAULT_CLAIM_IDE_CONTEXT_ON_FOCUS
     }
   }
 
-  async function refreshPluginSettings(pi) {
-    const settings = await readPluginSettings()
-    if (settings === undefined || activeContext?.hasUI !== true) {
+  async function refreshObservedFocusSetting(pi) {
+    const setting = await readFocusSetting()
+    if (
+      setting === undefined ||
+      activeContext?.hasUI !== true ||
+      observedFocusSetting === setting
+    ) {
       return
     }
-    const focusChanged = observedFocusSetting !== settings.focus
-    const diagnosticsChanged = observedDiagnosticsSetting !== settings.diagnostics
-    observedFocusSetting = settings.focus
-    observedDiagnosticsSetting = settings.diagnostics
-    if (diagnosticsChanged) {
-      routingDiagnostics?.record("settings_changed")
-      await routingDiagnostics?.setEnabled(settings.diagnostics)
-    }
-    if (
-      focusChanged &&
-      process.platform === "linux" &&
-      pi.getFlag("claim-ide-context-on-focus") !== true
-    ) {
+    observedFocusSetting = setting
+    if (process.platform === "linux" && pi.getFlag("claim-ide-context-on-focus") !== true) {
       await refreshFocusClaiming(pi)
     }
   }
 
-  function startPluginSettingsWatcher(pi) {
+  function startFocusSettingsWatcher(pi) {
     if (focusSettingsWatcher !== undefined) {
       return
     }
     const refresh = () => {
       clearTimeout(focusSettingsRefreshTimer)
       focusSettingsRefreshTimer = setTimeout(() => {
-        void refreshPluginSettings(pi)
+        void refreshObservedFocusSetting(pi)
       }, 25)
     }
     watchFile(PLUGINS_LOCK_FILE, { persistent: false, interval: 100 }, refresh)
