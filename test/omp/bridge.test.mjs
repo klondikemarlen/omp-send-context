@@ -435,6 +435,8 @@ test("when OMP rejects a diagnostics write, the console keeps recording", async 
 
       // Assert
       assert.equal(errors.length, 1)
+      assert.match(errors[0], /could not save routing diagnostics/i)
+      assert.doesNotMatch(errors[0], /Native write refused/)
       await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
     },
     {

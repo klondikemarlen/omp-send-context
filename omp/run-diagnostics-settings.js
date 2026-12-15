@@ -19,7 +19,8 @@ export async function runDiagnosticsSettings(action, { cwd, exec = execFileAsync
   if (action !== "status") {
     saved = action === "on"
     try {
-      await runOmp(exec, cwd, ["set", ...SETTING_TARGET, String(saved)])
+      const value = String(saved)
+      await runOmp(exec, cwd, ["set", ...SETTING_TARGET, value])
     } catch (error) {
       throw new DiagnosticsWriteError("Could not save routing diagnostics in OMP.", {
         cause: error,

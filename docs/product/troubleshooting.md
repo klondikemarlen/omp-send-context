@@ -50,6 +50,8 @@ Open a fresh OMP process to load a newly installed plugin version; existing proc
 
 Run `/ide diagnostics` to inspect that console's recording state and log path. It does not start a missing bridge, select the console, or repair autofocus; typing any command is still ordinary keyboard activity. If a failure occurs, leave the failed consoles untouched before running this command or `/ide`.
 
+If OMP cannot save a change, recording continues as before. If the console cannot read the effective preference, it stops recording rather than assuming you opted in. Once the setting is readable again, run `/ide diagnostics` and confirm it says `recording` before relying on the log.
+
 Logs are local JSON Lines files under `~/.omp/agent/send-context-diagnostics/`, with a separate random filename for each plugin registration. The directory is private (`0700`) and files are private (`0600`). Each registration retains at most two files of 1 MiB each, the active `.jsonl` file and its `.jsonl.1` predecessor. Files remain after shutdown or disabling diagnostics so the failure evidence is preserved; remove old captures when no longer needed.
 
 Capture includes lifecycle events, timestamps, PID and bridge identity, loaded version, session identity, subscription/guard state, activity claims, delivery outcomes, and coarse input categories. It excludes typed characters, prompt/context contents, bearer tokens, credentials, working directories, session-file paths, and arbitrary error text. Diagnostics never queries the terminal, generates input, claims routing, or repairs a subscription. Snapshot sampling reads local state without health probes; it is not proof of successful editor delivery.
