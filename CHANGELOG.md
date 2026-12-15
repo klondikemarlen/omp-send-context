@@ -57,7 +57,7 @@
 
 ## 2.12.0
 
-- Start or stop routing diagnostics from OMP Settings, `/ide diagnostics on|off`, or the new `omp-send-context diagnostics` CLI. They use the same preference; `/ide diagnostics` still shows whether this console is recording and where.
+- Change the same routing diagnostics preference from OMP Settings, `/ide diagnostics on|off`, or the new `omp-send-context diagnostics` CLI. A project override can keep recording on or off. Use `/ide diagnostics` to see whether this console is recording and where.
 
 ## 2.11.1
 
