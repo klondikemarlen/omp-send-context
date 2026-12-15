@@ -37,12 +37,12 @@ If routing still fails after every process reaches the fixed baseline, preserve 
 
 Routing diagnostics are opt-in. In Send Context 2.12.0 or later, choose the control that fits where you are working:
 
-| Surface                          | Check                                                                       | Start or stop                                                           |
-| -------------------------------- | --------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
-| OMP Settings                     | Open **Plugins → omp-send-context → diagnostics**                           | Toggle the Boolean setting.                                             |
-| OMP console                      | `/ide diagnostics` shows this console's recording state, PID, and log path. | `/ide diagnostics on` or `/ide diagnostics off`                         |
-| Plugin CLI                       | `omp-send-context diagnostics status` reads the effective preference.       | `omp-send-context diagnostics on` or `omp-send-context diagnostics off` |
-| OMP CLI (also works with 2.9.0+) | `omp plugin config get omp-send-context diagnostics`                        | `omp plugin config set omp-send-context diagnostics true` or `false`    |
+| Surface                          | Check                                                                                     | Start or stop                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| OMP Settings                     | Open **Plugins → omp-send-context → diagnostics**                                         | Toggle the Boolean setting.                                             |
+| OMP console                      | `/ide diagnostics` shows recording state, PID, and log path when it can read the setting. | `/ide diagnostics on` or `/ide diagnostics off`                         |
+| Plugin CLI                       | `omp-send-context diagnostics status` reads the effective preference.                     | `omp-send-context diagnostics on` or `omp-send-context diagnostics off` |
+| OMP CLI (also works with 2.9.0+) | `omp plugin config get omp-send-context diagnostics`                                      | `omp plugin config set omp-send-context diagnostics true` or `false`    |
 
 If OMP's private plugin bin directory isn't on your `PATH`, use the package path shown by `omp plugin list --json` and run `node /path/to/omp-send-context/bin/omp-send-context diagnostics status` from the project you're diagnosing. Shell status reports a preference, not proof that a particular process is recording.
 
@@ -50,7 +50,7 @@ Open a fresh OMP process to load a newly installed plugin version; existing proc
 
 Run `/ide diagnostics` to inspect that console's recording state and log path. It does not start a missing bridge, select the console, or repair autofocus; typing any command is still ordinary keyboard activity. If a failure occurs, leave the failed consoles untouched before running this command or `/ide`.
 
-If OMP cannot save a change, recording continues as before. If the console cannot read the effective preference, it stops recording rather than assuming you opted in. Once the setting is readable again, run `/ide diagnostics` and confirm it says `recording` before relying on the log.
+If OMP cannot save a change, recording continues as before. If the console cannot read the effective preference, it stops recording and reports an error instead of a log path. Find earlier captures under `~/.omp/agent/send-context-diagnostics/`. Once the setting is readable again, run `/ide diagnostics` and confirm it says `recording` before relying on the log.
 
 If the preference is on but the console says `not recording`, check the log directory and available space. Recording status reflects the last attempted write, not a disk probe. After restoring storage, a successful log entry restores the recording status.
 
