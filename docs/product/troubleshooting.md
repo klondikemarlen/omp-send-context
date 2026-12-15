@@ -35,15 +35,24 @@ If routing still fails after every process reaches the fixed baseline, preserve 
 
 ## Global routing diagnostics
 
-Send Context 2.9.0 adds optional passive diagnostics for intermittent wrong-terminal delivery. Enable it once for every updated OMP/`ompi` console:
+Routing diagnostics are opt-in. In Send Context 2.12.0 or later, choose the control that fits where you are working:
 
-```bash
-omp plugin config set omp-send-context diagnostics true
-```
+| Surface                          | Check                                                                                     | Start or stop                                                           |
+| -------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| OMP Settings                     | Open **Plugins → omp-send-context → diagnostics**                                         | Toggle the Boolean setting.                                             |
+| OMP console                      | `/ide diagnostics` shows recording state, PID, and log path when it can read the setting. | `/ide diagnostics on` or `/ide diagnostics off`                         |
+| Plugin CLI                       | `omp-send-context diagnostics status` reads the effective preference.                     | `omp-send-context diagnostics on` or `omp-send-context diagnostics off` |
+| OMP CLI (also works with 2.9.0+) | `omp plugin config get omp-send-context diagnostics`                                      | `omp plugin config set omp-send-context diagnostics true` or `false`    |
 
-Diagnostics default to off. After installing the update, restart each older OMP process once to load the feature; updating files or running `/reload-plugins` does not replace already-loaded code. Thereafter, running updated consoles follow the global setting without restarting, including consoles with autofocus disabled or forced on by a command-line flag. New consoles inherit it. This setting does not restart terminals or change model/provider configuration.
+If OMP's private plugin bin directory isn't on your `PATH`, use the package path shown by `omp plugin list --json` and run `node /path/to/omp-send-context/bin/omp-send-context diagnostics status` from the project you're diagnosing. Shell status reports a preference, not proof that a particular process is recording.
+
+Open a fresh OMP process to load a newly installed plugin version; existing processes keep their loaded code. Once loaded, updated consoles in the same profile follow the setting without restarting, including consoles with autofocus disabled or forced on. Run the CLI in the same profile and project as the console: a project override can mask a saved profile preference.
 
 Run `/ide diagnostics` to inspect that console's recording state and log path. It does not start a missing bridge, select the console, or repair autofocus; typing any command is still ordinary keyboard activity. If a failure occurs, leave the failed consoles untouched before running this command or `/ide`.
+
+If OMP cannot save a change, recording continues as before. If the console cannot read the effective preference, it stops recording and reports an error instead of a log path. Find earlier captures under `~/.omp/agent/send-context-diagnostics/`. Once the setting is readable again, run `/ide diagnostics` and confirm it says `recording` before relying on the log.
+
+If the preference is on but the console says `not recording`, check the log directory and available space. Recording status reflects the last attempted write, not a disk probe. After restoring storage, a successful log entry restores the recording status.
 
 Logs are local JSON Lines files under `~/.omp/agent/send-context-diagnostics/`, with a separate random filename for each plugin registration. The directory is private (`0700`) and files are private (`0600`). Each registration retains at most two files of 1 MiB each, the active `.jsonl` file and its `.jsonl.1` predecessor. Files remain after shutdown or disabling diagnostics so the failure evidence is preserved; remove old captures when no longer needed.
 
@@ -56,12 +65,6 @@ Starting in 2.10.3, look for `focus-in` around the time of the missed send in th
 - `foreground_cancelled`: newer input, another focus report, or a session or settings transition superseded a pending check. Its eventual reply cannot select the console.
 
 After a misroute, report the approximate time, intended and actual `ompi` instance IDs, and whether a console was recently started or restarted. These controller IDs differ from the bridge identities in the logs. Preserve the relevant capture files before using `/ide` to recover, when practical. Review logs before sharing; session/process identities and timing are still metadata about your work.
-
-To stop recording in all consoles without restarting them, run **`/ide diagnostics off`** in OMP Send Context 2.11.1 or later. Run `/ide diagnostics` without `off` to check the current console. From a shell, including with earlier versions, use:
-
-```bash
-omp plugin config set omp-send-context diagnostics false
-```
 
 Turning diagnostics off does not clear the log directory or change routing. The final events can rotate a full log under the usual two-file limit. Copy both files before stopping if you need to preserve the oldest entries.
 

@@ -8,6 +8,8 @@ import { pathToFileURL } from "node:url"
 import { syncBuiltinESMExports } from "node:module"
 import { performance } from "node:perf_hooks"
 
+import { execPluginConfig as fakeOmpConfig } from "./fixtures/diagnostics-plugin-config.mjs"
+
 import { createBridgeRuntime } from "#root/omp/bridge-runtime.js"
 
 const BASE_PORT = 48731
@@ -15,7 +17,12 @@ const BASE_PORT = 48731
 async function withBridge(
   port,
   run,
-  { flags = {}, pluginSettings = {}, platform = process.platform } = {}
+  {
+    flags = {},
+    pluginSettings = {},
+    platform = process.platform,
+    settingsExec: fakeSettingsExec = fakeOmpConfig,
+  } = {}
 ) {
   const originalHome = process.env.HOME
   const originalPort = process.env.OMP_CONTEXT_BRIDGE_PORT
@@ -60,8 +67,14 @@ async function withBridge(
         return flags[name]
       },
       setLabel() {},
+      exec(command, args, { cwd }) {
+        return fakeSettingsExec(command, args, { cwd, lockFile: pluginsLockFile })
+      },
       on(eventName, handler) {
-        handlers.set(eventName, handler)
+        handlers.set(eventName, (event, context) => {
+          if (context && context.cwd === undefined) context.cwd = homeDirectory
+          return handler(event, context)
+        })
       },
       registerCommand(commandName, command) {
         commands.set(commandName, command)
@@ -104,8 +117,8 @@ async function withBridge(
   }
 }
 
-async function waitFor(check) {
-  const deadline = Date.now() + 1000
+async function waitFor(check, timeout = 1_000) {
+  const deadline = Date.now() + timeout
   while (!(await check())) {
     if (Date.now() >= deadline) {
       throw new Error("Timed out waiting for bridge focus claim")
@@ -205,6 +218,377 @@ test("when a diagnostics argument is invalid, it does not claim a context destin
     assert.match(warnings[0], /\/ide diagnostics/)
     await assert.rejects(fs.access(stateFile), { code: "ENOENT" })
   })
+})
+
+test("when /ide diagnostics is switched on and off, the console starts and stops capture", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory, stateFile }) => {
+      // Arrange
+      const pasted = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify() {},
+          pasteToEditor(prompt) {
+            pasted.push(prompt)
+          },
+        },
+      }
+      const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      await handlers.get("session_start")({}, context)
+      const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
+      const runIde = commands.get("ide").handler
+
+      // Act
+      await runIde("diagnostics on", context)
+      await postContext(state, { prompt: "during capture" })
+      await runIde("diagnostics off", context)
+      await postContext(state, { prompt: "after capture" })
+      await handlers.get("session_shutdown")({}, context)
+
+      // Assert
+      assert.equal(pasted.join("").trimEnd(), "during capture after capture")
+      const [file] = await fs.readdir(logsDirectory)
+      const logPath = path.join(logsDirectory, file)
+      const records = (await fs.readFile(logPath, "utf8"))
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line).event)
+      const changes = records.filter((event) => ["enabled", "delivery", "disabled"].includes(event))
+      assert.deepEqual(changes, ["enabled", "delivery", "disabled"])
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false },
+    }
+  )
+})
+
+test("when a project masks profile opt-in, the console reports off without recording", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory, pluginsLockFile }) => {
+      // Arrange
+      const notices = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify(message) {
+            notices.push(message)
+          },
+        },
+      }
+      const projectSettings = path.join(homeDirectory, ".omp", "plugin-overrides.json")
+      await fs.writeFile(
+        projectSettings,
+        JSON.stringify({
+          settings: {
+            "omp-send-context": { diagnostics: false },
+          },
+        })
+      )
+      await handlers.get("session_start")({}, context)
+
+      // Act
+      await commands.get("ide").handler("diagnostics on", context)
+
+      // Assert
+      const profile = JSON.parse(await fs.readFile(pluginsLockFile, "utf8"))
+      assert.equal(profile.settings["omp-send-context"].diagnostics, true)
+      assert.match(notices.at(-1), /Saved routing diagnostics on.*Effective here: off/)
+      await assert.rejects(
+        fs.access(path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")),
+        { code: "ENOENT" }
+      )
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: false },
+    }
+  )
+})
+
+test("when a live project override turns diagnostics off, the console stops recording", async () => {
+  await withBridge(
+    0,
+    async ({ handlers, homeDirectory }) => {
+      // Arrange
+      const context = { hasUI: true, cwd: homeDirectory, ui: {} }
+      const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      const projectSettings = path.join(homeDirectory, ".omp", "plugin-overrides.json")
+      await handlers.get("session_start")({}, context)
+      const [file] = await fs.readdir(logsDirectory)
+      const logPath = path.join(logsDirectory, file)
+
+      // Act
+      await fs.writeFile(
+        projectSettings,
+        JSON.stringify({
+          settings: {
+            "omp-send-context": { diagnostics: false },
+          },
+        })
+      )
+
+      // Assert
+      await waitFor(
+        async () => (await fs.readFile(logPath, "utf8")).includes('"event":"disabled"'),
+        2_500
+      )
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+    }
+  )
+})
+
+test("when OMP cannot confirm the effective setting, the console stops capture", async () => {
+  let rejectRead = false
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory }) => {
+      // Arrange
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify() {},
+        },
+      }
+      const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      await handlers.get("session_start")({}, context)
+      const [file] = await fs.readdir(logsDirectory)
+      const logPath = path.join(logsDirectory, file)
+      rejectRead = true
+
+      // Act
+      await commands.get("ide").handler("diagnostics status", context)
+
+      // Assert
+      assert.match(await fs.readFile(logPath, "utf8"), /"event":"disabled"/)
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+      settingsExec(command, args, options) {
+        if (rejectRead && args[2] === "get") throw new Error("Native read unavailable")
+        return fakeOmpConfig(command, args, options)
+      },
+    }
+  )
+})
+
+test("when the diagnostics preference read is pending, the bridge still accepts context", async () => {
+  // Arrange
+  let readStarted = false
+  let finishRead
+  const preference = new Promise((resolve) => {
+    finishRead = resolve
+  })
+  await withBridge(
+    0,
+    async ({ handlers, stateFile }) => {
+      const pasted = []
+      const context = { hasUI: true, ui: { pasteToEditor: (prompt) => pasted.push(prompt) } }
+
+      const startup = handlers.get("session_start")({}, context)
+      try {
+        await waitFor(() => readStarted)
+        await waitFor(() => fs.stat(stateFile).catch(() => false))
+        const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
+
+        // Act
+        const response = await postContext(state, { prompt: "before diagnostics are ready" })
+
+        // Assert
+        assert.equal(response.status, 200)
+        assert.equal(pasted.join("").trimEnd(), "before diagnostics are ready")
+      } finally {
+        finishRead({ code: 0, stdout: '{"diagnostics":false}' })
+        await startup
+      }
+    },
+    {
+      settingsExec(_command, args) {
+        readStarted = args[2] === "get"
+        return preference
+      },
+    }
+  )
+})
+
+test("when a session switches during its project's initial diagnostics read, the new session records the switch", async () => {
+  // Arrange
+  let readStarted = false
+  let finishRead
+  const preference = new Promise((resolve) => {
+    finishRead = resolve
+  })
+  await withBridge(
+    0,
+    async ({ handlers, homeDirectory, stateFile }) => {
+      // Arrange
+      const first = {
+        hasUI: true,
+        cwd: homeDirectory,
+        sessionManager: { getSessionId: () => "outgoing-session" },
+        ui: {},
+      }
+      const second = {
+        hasUI: true,
+        cwd: homeDirectory,
+        sessionManager: { getSessionId: () => "incoming-session" },
+        ui: {},
+      }
+      const logs = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      const startup = handlers.get("session_start")({}, first)
+      try {
+        await waitFor(() => readStarted)
+        await waitFor(() => fs.stat(stateFile).catch(() => false))
+
+        // Act
+        const switching = handlers.get("session_switch")({}, second)
+        finishRead({ code: 0, stdout: '{"diagnostics":true}' })
+        await Promise.all([startup, switching])
+
+        // Assert
+        const [file] = await fs.readdir(logs)
+        const logPath = path.join(logs, file)
+        await waitFor(async () =>
+          (await fs.readFile(logPath, "utf8")).includes('"event":"session_switch"')
+        )
+        const records = (await fs.readFile(logPath, "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+        const lifecycle = records.filter(
+          ({ event }) => event === "session_start" || event === "session_switch"
+        )
+        assert.deepEqual(
+          lifecycle.map(({ event }) => event),
+          ["session_switch"]
+        )
+        const snapshot = records
+          .slice(0, records.indexOf(lifecycle[0]))
+          .findLast(({ event }) => event === "snapshot")
+        assert.equal(snapshot?.details.sessionId, "incoming-session")
+      } finally {
+        finishRead({ code: 0, stdout: '{"diagnostics":true}' })
+        await startup
+      }
+    },
+    {
+      settingsExec(_command, args) {
+        readStarted = args[2] === "get"
+        return preference
+      },
+    }
+  )
+})
+
+function rejectNativeSettingsWrite(command, args, options) {
+  if (args[2] === "set") return { code: 1, stdout: "", stderr: "Native write refused" }
+
+  return fakeOmpConfig(command, args, options)
+}
+
+test("when OMP rejects a diagnostics write, the console explains the failure without exposing native stderr", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory }) => {
+      // Arrange
+      const errors = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify(message, level) {
+            if (level === "error") errors.push(message)
+          },
+        },
+      }
+      await handlers.get("session_start")({}, context)
+
+      // Act
+      await commands.get("ide").handler("diagnostics on", context)
+
+      // Assert
+      assert.equal(errors.length, 1)
+      assert.match(errors[0], /could not save routing diagnostics/i)
+      assert.doesNotMatch(errors[0], /Native write refused/)
+    },
+    { settingsExec: rejectNativeSettingsWrite }
+  )
+})
+
+test("when OMP rejects a diagnostics write, the console keeps recording", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory, stateFile }) => {
+      // Arrange
+      const errors = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify(message, level) {
+            if (level === "error") errors.push(message)
+          },
+          pasteToEditor() {},
+        },
+      }
+      const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
+      await handlers.get("session_start")({}, context)
+      const [file] = await fs.readdir(logsDirectory)
+      const logPath = path.join(logsDirectory, file)
+      const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
+
+      // Act
+      await commands.get("ide").handler("diagnostics off", context)
+      await postContext(state, { prompt: "context after failed write" })
+
+      // Assert
+      assert.equal(errors.length, 1)
+      await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
+      assert.doesNotMatch(await fs.readFile(logPath, "utf8"), /"event":"disabled"/)
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+      settingsExec: rejectNativeSettingsWrite,
+    }
+  )
+})
+
+test("when diagnostic storage is unavailable, status distinguishes opt-in from recording", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory }) => {
+      // Arrange
+      const notices = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify(message) {
+            notices.push(message)
+          },
+        },
+      }
+      const directory = path.join(homeDirectory, ".omp", "agent")
+      await fs.mkdir(directory, { recursive: true })
+      await fs.writeFile(path.join(directory, "send-context-diagnostics"), "blocked")
+      await handlers.get("session_start")({}, context)
+
+      // Act
+      await commands.get("ide").handler("diagnostics", context)
+
+      // Assert
+      assert.match(notices.at(-1), /diagnostics are on.*not recording.*log: not created/)
+    },
+    {
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+    }
+  )
 })
 
 test("when a structured Markdown prompt arrives, the bridge adds an edit separator", async () => {

@@ -5,6 +5,8 @@ import os from "node:os"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
 
+import { execPluginConfig } from "./fixtures/diagnostics-plugin-config.mjs"
+
 const STATE_FILE = ".omp/agent/editor-context-bridge.json"
 const DIAGNOSTICS_DIRECTORY = ".omp/agent/send-context-diagnostics"
 
@@ -42,6 +44,9 @@ async function createHarness() {
       getFlag() {
         return false
       },
+      exec(command, args, { cwd }) {
+        return execPluginConfig(command, args, { cwd, lockFile })
+      },
       registerCommand(command, definition) {
         commands.set(command, definition)
       },
@@ -56,6 +61,7 @@ async function createHarness() {
     const notified = []
     const context = {
       hasUI,
+      cwd: home,
       agent: agentKind === undefined ? undefined : { kind: agentKind },
       sessionManager: { getSessionId: () => name },
       ui: {

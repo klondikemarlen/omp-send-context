@@ -80,6 +80,7 @@ export function createRoutingDiagnostics({
   let activeFilePath
   let rotatedFilePath
   let lastUsablePath
+  let lastWriteSucceeded = false
   let activeFileBytes = 0
   let lastSnapshotSignature
   let ioQueue = Promise.resolve()
@@ -180,6 +181,16 @@ export function createRoutingDiagnostics({
       return
     }
 
+    try {
+      await writeEntry(event, details)
+      lastWriteSucceeded = true
+    } catch (error) {
+      lastWriteSucceeded = false
+      throw error
+    }
+  }
+
+  async function writeEntry(event, details) {
     await ensureActiveFile()
 
     const entry = { at: new Date().toISOString(), event }
@@ -346,6 +357,7 @@ export function createRoutingDiagnostics({
       }
 
       requestedEnabled = enabled
+      lastWriteSucceeded = false
       if (!enabled) {
         stopSampling()
         return enqueue(disableDiagnostics)
@@ -406,6 +418,10 @@ export function createRoutingDiagnostics({
 
     get enabled() {
       return requestedEnabled
+    },
+
+    get recording() {
+      return requestedEnabled && activeEnabled && lastWriteSucceeded
     },
 
     get path() {

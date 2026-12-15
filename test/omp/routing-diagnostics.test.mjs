@@ -313,6 +313,45 @@ test("when diagnostics instances share a directory, each keeps a separate log", 
   }
 })
 
+test("when an active log becomes unwritable, recording status recovers only after another successful write", async () => {
+  // Arrange
+  const fixture = await createFixture()
+  const diagnostics = createRoutingDiagnostics({
+    directory: fixture.logsDirectory,
+    sampleInterval: 60_000,
+  })
+  try {
+    await diagnostics.setEnabled(true)
+    const log = diagnostics.path
+    const backup = `${log}.backup`
+    await fs.rename(log, backup)
+    await fs.mkdir(log)
+
+    // Act
+    diagnostics.record("delivery")
+    await diagnostics.setEnabled(true)
+    const recordingDuringFailure = diagnostics.recording
+    const enabledDuringFailure = diagnostics.enabled
+    await fs.rmdir(log)
+    await fs.rename(backup, log)
+    diagnostics.record("delivery")
+    await diagnostics.setEnabled(true)
+
+    // Assert
+    assert.equal(enabledDuringFailure, true)
+    assert.equal(recordingDuringFailure, false)
+    assert.equal(diagnostics.recording, true)
+    const records = (await fs.readFile(log, "utf8"))
+      .trim()
+      .split("\n")
+      .map((line) => JSON.parse(line))
+    assert.equal(records.filter(({ event }) => event === "delivery").length, 1)
+  } finally {
+    await diagnostics.close()
+    await fixture.cleanup()
+  }
+})
+
 test("when diagnostic storage fails, logging and error callbacks do not throw into callers", async () => {
   // Arrange
   const fixture = await createFixture()

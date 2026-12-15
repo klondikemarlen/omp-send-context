@@ -1,6 +1,6 @@
 import globals from "globals"
 
-const nodeCommands = ["bin/test", "bin/gnome"]
+const nodeCommands = ["bin/test", "bin/gnome", "bin/omp-send-context"]
 
 export default [
   {

@@ -94,6 +94,7 @@ async function createHarness(t) {
       setLabel() {},
       registerFlag() {},
       getFlag: () => false,
+      exec: async () => ({ code: 0, stdout: '{"diagnostics":false}', stderr: "" }),
       registerCommand: (name, command) => commands.set(name, command),
       on: (name, handler) => events.set(name, handler),
     })
