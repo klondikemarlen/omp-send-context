@@ -8,7 +8,10 @@ const [bridgeSource, extensionSource] = await Promise.all([
   readFile(new URL(import.meta.resolve("#root/gnome-shell/bridge.js")), "utf8"),
   readFile(new URL(import.meta.resolve("#root/gnome-shell/extension.js")), "utf8"),
 ])
-const loadExtension = Function(
+
+// Node cannot load GNOME's GI and Shell modules, so supply their bindings to the real code.
+const createExtensionClass = Function(
+  "global",
   "Gio",
   "GLib",
   "Meta",
@@ -19,53 +22,63 @@ const loadExtension = Function(
   "createEnvelope",
   "isApplicationBlocked",
   "SelectionCapture",
-  `${`${bridgeSource}\n${extensionSource}`
-    .replace(/^import .*$/gm, "")
-    .replace("export class", "class")
-    .replace("export default class", "class")}\nreturn OmpSendContextExtension`
+  `${bridgeSource.replace(/^import .*$/gm, "").replace("export class", "class")}
+${extensionSource.replace(/^import .*$/gm, "").replace("export default class", "class")}
+return OmpSendContextExtension`
 )
 
-function createExtensionHarness(t) {
+function createExtensionHarness(
+  t,
+  {
+    application = "org.gnome.TextEditor.desktop",
+    blocklist = [],
+    captureSelection = () => Promise.resolve("selected document text"),
+    bridgeStateRead,
+  } = {}
+) {
   const harness = {
     messages: [],
     notifications: [],
-    application: "org.gnome.TextEditor.desktop",
-    blocklist: [],
     selectionAccessed: false,
-    bridgeRead: false,
-    waitForSelection: false,
-    waitForBridgeState: false,
+    bridgeStateAccessed: false,
   }
-  const state = JSON.stringify({ endpoint: "http://127.0.0.1:47687", token: "test-token" })
-  const previousDisplay = Object.getOwnPropertyDescriptor(global, "display")
-  let focusChanged
-  global.display = {
-    focus_window: { get_pid: () => 123, get_title: () => "Selected document" },
+  const bridgeState = JSON.stringify({
+    endpoint: "http://127.0.0.1:47687",
+    token: "test-token",
+  })
+
+  const focusedWindow = {
+    get_pid: () => 123,
+    get_title: () => "Selected document",
+  }
+  let notifyFocusChanged
+  const display = {
+    focus_window: focusedWindow,
     connect: (_signal, callback) => {
-      focusChanged = callback
+      notifyFocusChanged = callback
       return 1
     },
     disconnect: () => {},
   }
-  harness.changeFocus = () => {
-    const window = global.display.focus_window
-    global.display.focus_window = null
-    focusChanged()
-    global.display.focus_window = window
-    focusChanged()
+  harness.focusAwayAndBack = () => {
+    display.focus_window = null
+    notifyFocusChanged()
+    display.focus_window = focusedWindow
+    notifyFocusChanged()
   }
 
   const Gio = {
     _promisify: () => {},
     File: {
       new_for_path: () => ({
-        load_contents_async: () => {
-          harness.bridgeRead = true
-          const result = [new TextEncoder().encode(state), null]
-          if (!harness.waitForBridgeState) return Promise.resolve(result)
-          return new Promise((resolve) => {
-            harness.completeBridgeState = () => resolve(result)
-          })
+        load_contents_async: async () => {
+          harness.bridgeStateAccessed = true
+          if (bridgeStateRead) {
+            bridgeStateRead.started.resolve()
+            await bridgeStateRead.resume.promise
+          }
+
+          return [new TextEncoder().encode(bridgeState), null]
         },
       }),
     },
@@ -91,7 +104,11 @@ function createExtensionHarness(t) {
   const Shell = {
     ActionMode: { NORMAL: 0 },
     WindowTracker: {
-      get_default: () => ({ get_window_app: () => ({ get_id: () => harness.application }) }),
+      get_default: () => ({
+        get_window_app: () => ({
+          get_id: () => application,
+        }),
+      }),
     },
   }
   const Soup = {
@@ -121,20 +138,23 @@ function createExtensionHarness(t) {
   }
   class Extension {
     getSettings() {
-      return { get_strv: () => harness.blocklist }
+      return {
+        get_strv: () => blocklist,
+      }
     }
   }
+
   class SelectionCapture {
     capture() {
       harness.selectionAccessed = true
-      if (!harness.waitForSelection) return Promise.resolve("selected document text")
-      return new Promise((resolve) => {
-        harness.completeSelection = (text) => resolve(text)
-      })
+      return captureSelection()
     }
+
     close() {}
   }
-  const ExtensionClass = loadExtension(
+
+  const ExtensionClass = createExtensionClass(
+    { display },
     Gio,
     GLib,
     Meta,
@@ -147,11 +167,7 @@ function createExtensionHarness(t) {
     SelectionCapture
   )
   harness.extension = new ExtensionClass()
-  t.after(() => {
-    harness.extension.disable()
-    if (previousDisplay) Object.defineProperty(global, "display", previousDisplay)
-    else delete global.display
-  })
+  t.after(() => harness.extension.disable())
   return harness
 }
 
@@ -174,9 +190,10 @@ test("when a permitted application sends selected text, the generic handoff is d
 
 test("when an application is blocked, neither selection nor OMP state is accessed", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.application = "firefox_firefox.desktop"
-  harness.blocklist = [harness.application]
+  const harness = createExtensionHarness(t, {
+    application: "firefox_firefox.desktop",
+    blocklist: ["firefox_firefox.desktop"],
+  })
   harness.extension.enable()
 
   // Act
@@ -184,14 +201,15 @@ test("when an application is blocked, neither selection nor OMP state is accesse
 
   // Assert
   assert.equal(harness.selectionAccessed, false)
-  assert.equal(harness.bridgeRead, false)
+  assert.equal(harness.bridgeStateAccessed, false)
   assert.deepEqual(harness.messages, [])
 })
 
-test("when a window has no canonical desktop identity, capture fails before accessing data", async (t) => {
+test("when a window has no canonical desktop ID, neither selection nor OMP state is accessed", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.application = "window:123"
+  const harness = createExtensionHarness(t, {
+    application: "window:123",
+  })
   harness.extension.enable()
 
   // Act
@@ -199,38 +217,47 @@ test("when a window has no canonical desktop identity, capture fails before acce
 
   // Assert
   assert.equal(harness.selectionAccessed, false)
-  assert.equal(harness.bridgeRead, false)
+  assert.equal(harness.bridgeStateAccessed, false)
 })
 
 test("when focus changes away and back during selection capture, stale text is not sent", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.waitForSelection = true
+  const selection = Promise.withResolvers()
+  const harness = createExtensionHarness(t, {
+    captureSelection: () => selection.promise,
+  })
   harness.extension.enable()
-  const capture = harness.shortcut()
+  const handoff = harness.shortcut()
+  assert.equal(harness.selectionAccessed, true)
 
   // Act
-  harness.changeFocus()
-  harness.completeSelection("stale selection")
-  await capture
+  harness.focusAwayAndBack()
+  selection.resolve("stale selection")
+  await handoff
 
   // Assert
   assert.deepEqual(harness.messages, [])
-  assert.equal(harness.bridgeRead, false)
+  assert.equal(harness.bridgeStateAccessed, false)
 })
 
-test("when focus changes while OMP state is loading, the captured text is not delivered", async (t) => {
+test("when focus changes away and back while OMP state is loading, captured text is not delivered", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.waitForBridgeState = true
+  const bridgeStateRead = {
+    started: Promise.withResolvers(),
+    resume: Promise.withResolvers(),
+  }
+  const harness = createExtensionHarness(t, {
+    bridgeStateRead,
+  })
   harness.extension.enable()
-  const capture = harness.shortcut()
-  await new Promise((resolve) => setImmediate(resolve))
+  const handoff = harness.shortcut()
+  await Promise.race([bridgeStateRead.started.promise, handoff])
+  assert.equal(harness.bridgeStateAccessed, true)
 
   // Act
-  harness.changeFocus()
-  harness.completeBridgeState()
-  await capture
+  harness.focusAwayAndBack()
+  bridgeStateRead.resume.resolve()
+  await handoff
 
   // Assert
   assert.deepEqual(harness.messages, [])
@@ -238,36 +265,40 @@ test("when focus changes while OMP state is loading, the captured text is not de
 
 test("when the shortcut is repeated during capture, only one handoff is delivered", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.waitForSelection = true
+  const selection = Promise.withResolvers()
+  const harness = createExtensionHarness(t, {
+    captureSelection: () => selection.promise,
+  })
   harness.extension.enable()
-  const capture = harness.shortcut()
+  const firstHandoff = harness.shortcut()
+  assert.equal(harness.selectionAccessed, true)
 
   // Act
   await harness.shortcut()
-  harness.completeSelection("one selection")
-  await capture
+  selection.resolve("one selection")
+  await firstHandoff
 
   // Assert
   assert.equal(harness.messages.length, 1)
-  assert.match(
-    JSON.parse(new TextDecoder().decode(harness.messages[0].body)).prompt,
-    /one selection/
-  )
+  const envelope = JSON.parse(new TextDecoder().decode(harness.messages[0].body))
+  assert.match(envelope.prompt, /one selection/)
 })
 
-test("when selection completes after re-enable, the old capture cannot affect the new session", async (t) => {
+test("when selection arrives after re-enable, the old capture does not deliver or notify", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.waitForSelection = true
+  const selection = Promise.withResolvers()
+  const harness = createExtensionHarness(t, {
+    captureSelection: () => selection.promise,
+  })
   harness.extension.enable()
-  const capture = harness.shortcut()
+  const handoff = harness.shortcut()
+  assert.equal(harness.selectionAccessed, true)
 
   // Act
   harness.extension.disable()
   harness.extension.enable()
-  harness.completeSelection("late selection")
-  await capture
+  selection.resolve("late selection")
+  await handoff
 
   // Assert
   assert.deepEqual(harness.messages, [])
@@ -276,17 +307,23 @@ test("when selection completes after re-enable, the old capture cannot affect th
 
 test("when OMP state arrives after re-enable, the old capture cannot send or notify", async (t) => {
   // Arrange
-  const harness = createExtensionHarness(t)
-  harness.waitForBridgeState = true
+  const bridgeStateRead = {
+    started: Promise.withResolvers(),
+    resume: Promise.withResolvers(),
+  }
+  const harness = createExtensionHarness(t, {
+    bridgeStateRead,
+  })
   harness.extension.enable()
-  const capture = harness.shortcut()
-  await new Promise((resolve) => setImmediate(resolve))
+  const handoff = harness.shortcut()
+  await Promise.race([bridgeStateRead.started.promise, handoff])
+  assert.equal(harness.bridgeStateAccessed, true)
 
   // Act
   harness.extension.disable()
   harness.extension.enable()
-  harness.completeBridgeState()
-  await capture
+  bridgeStateRead.resume.resolve()
+  await handoff
 
   // Assert
   assert.deepEqual(harness.messages, [])

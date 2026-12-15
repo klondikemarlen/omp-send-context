@@ -14,10 +14,11 @@ export function createEnvelope({ selectionText, application, windowTitle }) {
     throw new Error("Select text before sending context to OMP.")
   }
 
-  const boundedSelectionText =
-    selectionText.length > MAX_SELECTION_LENGTH
-      ? `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
-      : selectionText
+  let boundedSelectionText = selectionText
+  if (selectionText.length > MAX_SELECTION_LENGTH) {
+    boundedSelectionText = `${selectionText.slice(0, MAX_SELECTION_LENGTH)}\n[selection truncated]`
+  }
+
   const applicationName = sanitizeMetadata(application, "unknown application")
   const sanitizedWindowTitle = sanitizeMetadata(windowTitle, "untitled window")
 

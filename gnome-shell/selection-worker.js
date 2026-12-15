@@ -28,100 +28,167 @@ try {
 }
 
 function readFocusedSelection(pid, title) {
+  const application = requireApplicationForProcess(pid)
+  const textNode = requireFocusedTextNode(application, pid, title)
+  const ranges = readSelectionRanges(textNode)
+  const { chunks, isTruncated } = readBoundedSelectionChunks(textNode, ranges)
+
+  requireStableSelection(textNode, ranges, chunks)
+
+  const text = chunks.map((chunk) => chunk.text).join("\n")
+  if (!text.trim()) throw new Error("unavailable")
+
+  if (isTruncated) return `${text}\n[selection truncated]`
+
+  return text
+}
+
+function requireApplicationForProcess(pid) {
   const desktop = Atspi.get_desktop(0)
   let application
+
   for (let index = 0; index < desktop.get_child_count(); index++) {
     const candidate = desktop.get_child_at_index(index)
     if (candidate?.get_process_id() !== pid) continue
     if (application) throw new Error("unavailable")
+
     application = candidate
   }
+
   if (!application) throw new Error("unavailable")
 
+  return application
+}
+
+function requireFocusedTextNode(application, pid, title) {
   application.set_cache_mask(Atspi.Cache.NONE)
-  const pending = [{ node: application, windowMatched: false }]
+
+  const pending = [
+    {
+      node: application,
+      windowMatched: false,
+    },
+  ]
   let visited = 0
-  let focusedText
-  while (pending.length > 0 && visited++ < MAX_NODES) {
+  let focusedTextNode
+
+  while (pending.length > 0 && visited < MAX_NODES) {
     const entry = pending.pop()
+    visited += 1
+
     const { node } = entry
     if (!node || node.get_process_id() !== pid) continue
+
     const states = node.get_state_set()
     if (states.contains(Atspi.StateType.DEFUNCT)) continue
+
     const role = node.get_role()
     if (role === Atspi.Role.PASSWORD_TEXT) continue
 
     let { windowMatched } = entry
-    if (role === Atspi.Role.FRAME || role === Atspi.Role.DIALOG || role === Atspi.Role.WINDOW) {
+    if (isWindowRole(role)) {
       windowMatched = states.contains(Atspi.StateType.ACTIVE) && node.get_name() === title
       if (!windowMatched) continue
     }
+
     if (windowMatched && states.contains(Atspi.StateType.FOCUSED) && node.get_text_iface()) {
-      if (focusedText) throw new Error("unavailable")
-      focusedText = node
+      if (focusedTextNode) throw new Error("unavailable")
+
+      focusedTextNode = node
     }
 
-    const children = node.get_child_count()
-    if (children > MAX_NODES - visited - pending.length) throw new Error("unavailable")
-    for (let index = children - 1; index >= 0; index--) {
-      pending.push({ node: node.get_child_at_index(index), windowMatched })
+    const childCount = node.get_child_count()
+    if (childCount > MAX_NODES - visited - pending.length) throw new Error("unavailable")
+
+    for (let index = childCount - 1; index >= 0; index--) {
+      pending.push({
+        node: node.get_child_at_index(index),
+        windowMatched,
+      })
     }
   }
-  if (!focusedText || pending.length > 0) throw new Error("unavailable")
 
-  const ranges = readSelectionRanges(focusedText)
+  if (!focusedTextNode || pending.length > 0) throw new Error("unavailable")
+
+  return focusedTextNode
+}
+
+function isWindowRole(role) {
+  return role === Atspi.Role.FRAME || role === Atspi.Role.DIALOG || role === Atspi.Role.WINDOW
+}
+
+function readSelectionRanges(textNode) {
+  const count = Atspi.Text.prototype.get_n_selections.call(textNode)
+  if (count < 1 || count > MAX_RANGES) throw new Error("unavailable")
+
+  const ranges = []
+
+  for (let index = 0; index < count; index++) {
+    const range = Atspi.Text.prototype.get_selection.call(textNode, index)
+    if (!range || range.start_offset < 0 || range.end_offset <= range.start_offset) {
+      throw new Error("unavailable")
+    }
+
+    ranges.push({
+      start: range.start_offset,
+      end: range.end_offset,
+    })
+  }
+
+  return ranges
+}
+
+function readBoundedSelectionChunks(textNode, ranges) {
   const chunks = []
-  let remaining = MAX_SELECTION_LENGTH + 1
-  let index = 0
-  let truncated = false
-  for (; index < ranges.length && remaining > 0; index++) {
-    const range = ranges[index]
-    const end = Math.min(range.end, range.start + remaining)
-    const text = Atspi.Text.prototype.get_text.call(focusedText, range.start, end)
-    if (typeof text !== "string") throw new Error("unavailable")
-    const boundedText = text.slice(0, remaining)
-    chunks.push({ start: range.start, end, text: boundedText })
-    remaining -= boundedText.length + 1
-    if (end < range.end) truncated = true
-  }
-  if (index < ranges.length) truncated = true
+  let remainingLength = MAX_SELECTION_LENGTH + 1
+  let rangeIndex = 0
+  let isTruncated = false
 
-  requireUnchangedSelection(focusedText, ranges)
+  for (; rangeIndex < ranges.length && remainingLength > 0; rangeIndex++) {
+    const { start, end: selectedEnd } = ranges[rangeIndex]
+    const end = Math.min(selectedEnd, start + remainingLength)
+    const text = Atspi.Text.prototype.get_text.call(textNode, start, end)
+    if (typeof text !== "string") throw new Error("unavailable")
+
+    const boundedText = text.slice(0, remainingLength)
+    chunks.push({
+      start,
+      end,
+      text: boundedText,
+    })
+    remainingLength -= boundedText.length + 1
+    if (end < selectedEnd) isTruncated = true
+  }
+
+  return {
+    chunks,
+    isTruncated: isTruncated || rangeIndex < ranges.length,
+  }
+}
+
+function requireStableSelection(textNode, ranges, chunks) {
+  requireUnchangedRanges(textNode, ranges)
+
   for (const chunk of chunks) {
-    const current = Atspi.Text.prototype.get_text.call(focusedText, chunk.start, chunk.end)
+    const current = Atspi.Text.prototype.get_text.call(textNode, chunk.start, chunk.end)
     if (typeof current !== "string" || current.slice(0, chunk.text.length) !== chunk.text) {
       throw new Error("unavailable")
     }
   }
-  requireUnchangedSelection(focusedText, ranges)
-  if (!focusedText.get_state_set().contains(Atspi.StateType.FOCUSED)) {
+
+  requireUnchangedRanges(textNode, ranges)
+  if (!textNode.get_state_set().contains(Atspi.StateType.FOCUSED)) {
     throw new Error("unavailable")
   }
-  const text = chunks.map((chunk) => chunk.text).join("\n")
-  if (!text.trim()) throw new Error("unavailable")
-  return truncated ? `${text}\n[selection truncated]` : text
 }
 
-function readSelectionRanges(text) {
-  const count = Atspi.Text.prototype.get_n_selections.call(text)
-  if (count < 1 || count > MAX_RANGES) throw new Error("unavailable")
-  const ranges = []
-  for (let index = 0; index < count; index++) {
-    const range = Atspi.Text.prototype.get_selection.call(text, index)
-    if (!range || range.start_offset < 0 || range.end_offset <= range.start_offset) {
-      throw new Error("unavailable")
-    }
-    ranges.push({ start: range.start_offset, end: range.end_offset })
-  }
-  return ranges
-}
-
-function requireUnchangedSelection(text, ranges) {
-  if (Atspi.Text.prototype.get_n_selections.call(text) !== ranges.length) {
+function requireUnchangedRanges(textNode, ranges) {
+  if (Atspi.Text.prototype.get_n_selections.call(textNode) !== ranges.length) {
     throw new Error("unavailable")
   }
+
   for (let index = 0; index < ranges.length; index++) {
-    const current = Atspi.Text.prototype.get_selection.call(text, index)
+    const current = Atspi.Text.prototype.get_selection.call(textNode, index)
     if (
       !current ||
       current.start_offset !== ranges[index].start ||

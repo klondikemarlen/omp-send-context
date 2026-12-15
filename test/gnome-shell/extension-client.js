@@ -1,12 +1,15 @@
 import Gio from "gi://Gio"
 import GLib from "gi://GLib"
+
 import { OmpBridgeClient } from "../../gnome-shell/bridge.js"
 import { createEnvelope, isApplicationBlocked } from "../../gnome-shell/context.js"
 
-const action = ARGV[0]
-const [, extensionSourceBytes] = GLib.file_get_contents(ARGV[1])
+const [scenario, extensionPath] = ARGV
+const [, extensionSourceBytes] = GLib.file_get_contents(extensionPath)
 const extensionSource = new TextDecoder().decode(extensionSourceBytes)
-const createExtension = Function(
+
+// Run the real extension and GJS bridge without a compositor in this subprocess.
+const createExtensionClass = Function(
   "global",
   "console",
   "Meta",
@@ -39,12 +42,15 @@ const Shell = {
     }),
   },
 }
+
 class SelectionCapture {
   async capture() {
     return "selected document text"
   }
+
   close() {}
 }
+
 const Main = {
   wm: {
     addKeybinding: (_name, _settings, _flags, _modes, callback) => {
@@ -54,9 +60,12 @@ const Main = {
   },
   notify: (_title, message) => notifications.push(message),
 }
+
 class Extension {
   getSettings() {
-    return { get_strv: () => [] }
+    return {
+      get_strv: () => [],
+    }
   }
 }
 
@@ -71,7 +80,7 @@ const shellGlobal = {
   },
 }
 
-const ExtensionClass = createExtension(
+const ExtensionClass = createExtensionClass(
   shellGlobal,
   extensionConsole,
   Meta,
@@ -87,21 +96,20 @@ const extension = new ExtensionClass()
 
 try {
   extension.enable()
-  const capture = keybindingCallback()
+  const handoff = keybindingCallback()
 
-  if (action === "stale-read-failure") {
+  if (scenario === "stale-read-failure") {
+    // Let the selection resolve so the state read starts before re-enabling.
     await Promise.resolve()
-    extension.disable()
-    extension.enable()
-  } else if (action === "stale-send-failure") {
+  } else if (scenario === "stale-send-failure") {
     await waitForTeardownSignal()
-    extension.disable()
-    extension.enable()
   } else {
-    throw new Error(`Unknown extension test action: ${action}`)
+    throw new Error(`Unknown extension test action: ${scenario}`)
   }
 
-  await capture
+  extension.disable()
+  extension.enable()
+  await handoff
 } finally {
   extension.disable()
 }

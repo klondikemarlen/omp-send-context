@@ -7,16 +7,16 @@ import { fileURLToPath } from "node:url"
 
 import { createBridgeRuntime } from "#root/omp/bridge-runtime.js"
 
-test("when a GNOME envelope reaches the bridge, authentication is required before delivery", async (t) => {
+test("when a GNOME envelope is retried with valid credentials, only the authenticated request delivers it", async (t) => {
   // Arrange
   const directory = await mkdtemp(join(tmpdir(), "omp-gnome-envelope-"))
   const stateFile = join(directory, "editor-context-bridge.json")
-  const delivered = []
+  const deliveredPrompts = []
   const runtime = createBridgeRuntime({
     stateFile,
     defaultPort: 0,
-    packageFile: fileURLToPath(new URL(import.meta.resolve("#root/package.json"))),
-    deliverPrompt: (prompt) => delivered.push(prompt),
+    packageFile: fileURLToPath(import.meta.resolve("#root/package.json")),
+    deliverPrompt: (prompt) => deliveredPrompts.push(prompt),
     notify: () => {},
   })
   t.after(async () => {
@@ -24,25 +24,38 @@ test("when a GNOME envelope reaches the bridge, authentication is required befor
     await rm(directory, { recursive: true, force: true })
   })
   await runtime.start()
-  await runtime.claim({ force: true })
-  const state = JSON.parse(await readFile(stateFile, "utf8"))
+  await runtime.claim({
+    force: true,
+  })
+  const { token } = JSON.parse(await readFile(stateFile, "utf8"))
   const body = JSON.stringify({
     version: 1,
     source: "gnome",
     prompt: "Selected GNOME document text",
-    metadata: { application: "org.gnome.TextEditor.desktop", title: "Selected document" },
+    metadata: {
+      application: "org.gnome.TextEditor.desktop",
+      title: "Selected document",
+    },
   })
 
   // Act
-  const unauthorized = await fetch(`${runtime.endpoint}/context`, { method: "POST", body })
-  const authorized = await fetch(`${runtime.endpoint}/context`, {
+  const unauthenticatedResponse = await fetch(`${runtime.endpoint}/context`, {
     method: "POST",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${state.token}` },
+    body,
+  })
+  const unauthenticatedDeliveryCount = deliveredPrompts.length
+  const authenticatedResponse = await fetch(`${runtime.endpoint}/context`, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: `Bearer ${token}`,
+    },
     body,
   })
 
   // Assert
-  assert.equal(unauthorized.status, 401)
-  assert.equal(authorized.status, 200)
-  assert.deepEqual(delivered, ["Selected GNOME document text"])
+  assert.equal(unauthenticatedResponse.status, 401)
+  assert.equal(unauthenticatedDeliveryCount, 0)
+  assert.equal(authenticatedResponse.status, 200)
+  assert.deepEqual(deliveredPrompts, ["Selected GNOME document text"])
 })

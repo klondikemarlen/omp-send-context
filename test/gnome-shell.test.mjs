@@ -3,7 +3,7 @@ import assert from "node:assert/strict"
 
 import { createEnvelope, formatPrompt, isApplicationBlocked } from "#root/gnome-shell/context.js"
 
-test("when creating a GNOME envelope, selected text and window metadata are included", () => {
+test("when sending a desktop selection, the GNOME envelope includes the text and window identity", () => {
   // Arrange
   const context = {
     selectionText: "selected application text",
@@ -58,7 +58,7 @@ test("when an application identity is missing or not a desktop ID, it is blocked
   assert.equal(missingDesktopSuffix, true)
 })
 
-test("when creating an envelope with an empty selection, a selection error is thrown", () => {
+test("when the selection contains only whitespace, creating the envelope fails", () => {
   // Arrange
   const context = {
     selectionText: " \n",
