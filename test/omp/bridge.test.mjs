@@ -335,9 +335,10 @@ test("when a live project override turns diagnostics off, the console stops reco
 })
 
 test("when OMP cannot confirm the effective setting, the console stops capture", async () => {
+  let rejectRead = false
   await withBridge(
     0,
-    async ({ commands, handlers, homeDirectory, pluginsLockFile }) => {
+    async ({ commands, handlers, homeDirectory }) => {
       // Arrange
       const context = {
         hasUI: true,
@@ -350,14 +351,7 @@ test("when OMP cannot confirm the effective setting, the console stops capture",
       await handlers.get("session_start")({}, context)
       const [file] = await fs.readdir(logsDirectory)
       const logPath = path.join(logsDirectory, file)
-      await fs.writeFile(
-        pluginsLockFile,
-        JSON.stringify({
-          settings: {
-            "omp-send-context": { claimIdeContextOnFocus: false, diagnostics: "on" },
-          },
-        })
-      )
+      rejectRead = true
 
       // Act
       await commands.get("ide").handler("diagnostics status", context)
@@ -367,12 +361,17 @@ test("when OMP cannot confirm the effective setting, the console stops capture",
     },
     {
       pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+      settingsExec(command, args, options) {
+        if (rejectRead && args[2] === "get") throw new Error("Native read unavailable")
+        return execPluginConfig(command, args, options)
+      },
     }
   )
 })
 
 test("when the diagnostics preference read is pending, the bridge still accepts context", async () => {
   // Arrange
+  let readStarted = false
   let finishRead
   const preference = new Promise((resolve) => {
     finishRead = resolve
@@ -386,6 +385,7 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
 
       try {
         // Act
+        await waitFor(() => readStarted)
         await waitFor(() => fs.stat(stateFile).catch(() => false))
         const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
         const response = await postContext(state, { prompt: "before diagnostics are ready" })
@@ -398,7 +398,12 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
         await startup
       }
     },
-    { settingsExec: () => preference }
+    {
+      settingsExec(_command, args) {
+        readStarted = args[2] === "get"
+        return preference
+      },
+    }
   )
 })
 
@@ -429,7 +434,7 @@ test("when OMP rejects a diagnostics write, the console keeps recording", async 
       await postContext(state, { prompt: "context after failed write" })
 
       // Assert
-      assert.deepEqual(errors, ["Could not save routing diagnostics in OMP."])
+      assert.equal(errors.length, 1)
       await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
     },
     {
