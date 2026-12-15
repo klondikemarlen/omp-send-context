@@ -6,7 +6,7 @@
 - The GNOME candidate can send focused desktop selections through accessibility while keeping Firefox, Ptyxis and editor shortcuts on their existing paths. An unavailable generic selection no longer interrupts the desktop with a failure banner.
 - Run local OMP development and the headless GNOME activation check in disposable profiles without replacing the working plugin or sharing its desktop session.
 - Keep the Firefox selection and debug context-menu actions available after restarting the browser.
-- Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox and editor shortcut default. Existing custom bindings stay under your control.
+- Use `Ctrl+Alt+J` (`Cmd+Alt+J` on macOS) as the Firefox shortcut default. Existing custom bindings stay under your control.
 - Clarify how to distinguish a superseded GNOME submission from a reviewer rejection and check which version users can install.
 - Firefox no longer labels an older commit from GitHub’s commit picker as the pull request head. If the diff does not identify the head, the handoff keeps the selected code and location without a head SHA.
 - Find the send shortcut, logging controls, and clipboard feedback in a redesigned Firefox popup that matches OMP Tab Tether.
@@ -25,9 +25,14 @@
 - Isolate GNOME packaging output by user and give package, install, and smoke commands one readable entry point.
 - Align GNOME tests with shared runtime suites, focused scenarios, and explicit setup/action/assertions; resolve Node-side source paths through a portable package-root alias.
 
+## 2.12.1 — VS Code Marketplace
+
+- Look for **OMP Send Context** and the blue arrow entering a terminal in the Extensions view. The extension ID is unchanged; existing installs update in place.
+- The editor shortcut now defaults to `Ctrl+Alt+J` on Linux and Windows or `Cmd+Alt+J` on macOS. To change it, find **OMP Context: Insert Editor Context** in Keyboard Shortcuts.
+
 ## GNOME Shell companion v14
 
-[Submitted December 14, 2026](https://extensions.gnome.org/review/80002/) · [Public version at submission: v10](https://extensions.gnome.org/review/79349)
+[Approved December 15, 2026 for GNOME Shell 50](https://extensions.gnome.org/review/80002/) · [Previous public version: v10](https://extensions.gnome.org/review/79349)
 
 - **Share a shortcut between Ptyxis and Firefox.** Compared with v10, you can change or clear the shortcut in GNOME extension Preferences. To send the Firefox selection and page link, enable **Allow the GNOME shortcut in Firefox** in one profile (Firefox add-on 1.8.32 or later; native host 1.7.6 or later). Other apps keep their own shortcuts.
 - **Send the selected terminal text.** The shortcut recognizes Ptyxis by its exact application ID, including when only GNOME’s window tracker identifies it. Truncating a long selection no longer sends half an emoji.
