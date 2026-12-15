@@ -21,12 +21,9 @@ export async function runDiagnosticsSettings(action, { cwd, exec = execFileAsync
     try {
       await runOmp(exec, cwd, ["set", ...SETTING_TARGET, String(saved)])
     } catch (error) {
-      throw new DiagnosticsWriteError(
-        `Could not save routing diagnostics in OMP: ${error.message}`,
-        {
-          cause: error,
-        }
-      )
+      throw new DiagnosticsWriteError("Could not save routing diagnostics in OMP.", {
+        cause: error,
+      })
     }
   }
 
@@ -42,7 +39,7 @@ export async function runDiagnosticsSettings(action, { cwd, exec = execFileAsync
     if (saved !== undefined) {
       message = `Saved routing diagnostics ${settingLabel(saved)}, but could not read the effective value from OMP`
     }
-    throw new Error(`${message}: ${error.message}`, { cause: error })
+    throw new Error(`${message}.`, { cause: error })
   }
 }
 
@@ -57,20 +54,11 @@ export function describeDiagnosticsSetting({ enabled, saved }) {
 }
 
 async function runOmp(exec, cwd, args) {
-  try {
-    const result = await exec("omp", [...SETTINGS_ARGS, ...args], {
-      cwd,
-      timeout: SETTINGS_TIMEOUT,
-    })
-    if (result.code !== undefined && result.code !== 0) {
-      throw new Error(result.stderr.trim() || `omp exited with status ${result.code}.`)
-    }
-    return result.stdout
-  } catch (error) {
-    if (!error.stderr?.trim()) throw error
-
-    throw new Error(error.stderr.trim(), { cause: error })
+  const result = await exec("omp", [...SETTINGS_ARGS, ...args], { cwd, timeout: SETTINGS_TIMEOUT })
+  if (result.code !== undefined && result.code !== 0) {
+    throw new Error(`omp exited with status ${result.code}.`)
   }
+  return result.stdout
 }
 
 function settingLabel(enabled) {

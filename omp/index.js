@@ -182,11 +182,9 @@ export default function ompSendContextExtension(pi) {
       }),
     })
     startFocusSettingsWatcher(pi)
-    const diagnosticsReady = watchConsoleDiagnostics(ctx)
+    const diagnosticsReady = recordSessionDiagnostics(ctx, event)
     resetFocusInput()
     await refreshObservedFocusSetting(pi)
-    await diagnosticsReady
-    routingDiagnostics?.record(event)
     await refreshFocusClaiming(pi)
     await ensureServer()
     if (pendingClaimedAt > 0) {
@@ -196,6 +194,7 @@ export default function ompSendContextExtension(pi) {
     } else {
       await claimBridge()
     }
+    await diagnosticsReady
   }
 
   async function refreshFocusClaiming(pi, { rebind = false } = {}) {
@@ -256,6 +255,11 @@ export default function ompSendContextExtension(pi) {
     ctx.ui.notify(`${message} ${details}`, "info")
   }
 
+  async function recordSessionDiagnostics(ctx, event) {
+    await watchConsoleDiagnostics(ctx)
+    if (activeContext === ctx) routingDiagnostics?.record(event)
+  }
+
   function watchConsoleDiagnostics(ctx) {
     const cwd = ctx.cwd ?? process.cwd()
     if (diagnosticsSettingsScope?.cwd === cwd) return
@@ -269,10 +273,8 @@ export default function ompSendContextExtension(pi) {
       return refreshConsoleDiagnostics(cwd, "status").catch(() => {})
     }
 
-    diagnosticsSettingsScope = {
-      cwd,
-      stop: watchDiagnosticsSettings(cwd, refresh),
-    }
+    const stop = watchDiagnosticsSettings(cwd, refresh)
+    diagnosticsSettingsScope = { cwd, stop }
     return refresh()
   }
 
@@ -341,7 +343,7 @@ export default function ompSendContextExtension(pi) {
     const refresh = () => {
       clearTimeout(focusSettingsRefreshTimer)
       focusSettingsRefreshTimer = setTimeout(() => {
-        void refreshObservedFocusSetting(pi)
+        refreshObservedFocusSetting(pi)
       }, 25)
     }
     watchFile(PLUGINS_LOCK_FILE, { persistent: false, interval: 100 }, refresh)

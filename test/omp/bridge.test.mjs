@@ -369,16 +369,50 @@ test("when OMP cannot confirm the effective setting, the console stops capture",
   )
 })
 
+test("when the diagnostics preference read is pending, the bridge still accepts context", async () => {
+  // Arrange
+  let finishRead
+  const preference = new Promise((resolve) => {
+    finishRead = resolve
+  })
+  await withBridge(
+    0,
+    async ({ handlers, stateFile }) => {
+      const pasted = []
+      const context = { hasUI: true, ui: { pasteToEditor: (prompt) => pasted.push(prompt) } }
+      const startup = handlers.get("session_start")({}, context)
+
+      try {
+        // Act
+        await waitFor(() => fs.stat(stateFile).catch(() => false))
+        const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
+        const response = await postContext(state, { prompt: "before diagnostics are ready" })
+
+        // Assert
+        assert.equal(response.status, 200)
+        assert.equal(pasted.join("").trimEnd(), "before diagnostics are ready")
+      } finally {
+        finishRead({ code: 0, stdout: '{"diagnostics":false}' })
+        await startup
+      }
+    },
+    { settingsExec: () => preference }
+  )
+})
+
 test("when OMP rejects a diagnostics write, the console keeps recording", async () => {
   await withBridge(
     0,
     async ({ commands, handlers, homeDirectory, stateFile }) => {
       // Arrange
+      const errors = []
       const context = {
         hasUI: true,
         cwd: homeDirectory,
         ui: {
-          notify() {},
+          notify(message, level) {
+            if (level === "error") errors.push(message)
+          },
           pasteToEditor() {},
         },
       }
@@ -393,6 +427,7 @@ test("when OMP rejects a diagnostics write, the console keeps recording", async 
       await postContext(state, { prompt: "context after failed write" })
 
       // Assert
+      assert.deepEqual(errors, ["Could not save routing diagnostics in OMP."])
       await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
     },
     {
