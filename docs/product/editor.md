@@ -1,10 +1,10 @@
 # VS Code-compatible editor
 
-Use the editor client when you want to send the active VS Code or Devin Desktop selection to OMP. The default shortcut is `Ctrl+Alt+J` on Linux and Windows, or `Cmd+Alt+J` on macOS. It is available while the text editor has focus. To change it, find **OMP Context: Insert Editor Context** in Keyboard Shortcuts.
+Use the editor client to send a selection from the focused text editor in VS Code or Devin Desktop. In version 2.12.1 the default is `Ctrl+Alt+J` on Linux and Windows, or `Cmd+Alt+J` on macOS. Version 2.7.3 uses `Ctrl+Alt+K` or `Cmd+Alt+K`. To check or change the binding for your installation, find **OMP Context: Insert Editor Context** in Keyboard Shortcuts.
 
 ## Install or update
 
-The [Marketplace extension](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context) is **OMP Send Context** (`klondikemarlen.omp-send-context`). It requires VS Code 1.94 or newer and also works in Devin Desktop. Install it through the client's Extensions view or CLI:
+Install [`klondikemarlen.omp-send-context`](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context) through the Extensions view or CLI. It requires VS Code 1.94 or newer and also works in Devin Desktop. The name changed from **Oh My Pi Send Context** (2.7.3) to **OMP Send Context** (2.12.1); the ID did not change.
 
 ```bash
 # Devin Desktop

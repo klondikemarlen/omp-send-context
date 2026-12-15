@@ -20,7 +20,7 @@ Start a fresh OMP process after installation.
 
 ### 2. Choose your client
 
-**VS Code 1.94 or newer, or Devin Desktop:** find **OMP Send Context** in your editor's Extensions view, or install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context).
+**VS Code 1.94 or newer, or Devin Desktop:** install [`klondikemarlen.omp-send-context` from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context). Version 2.12.1 displays **OMP Send Context** with a blue arrow entering a terminal. Version 2.7.3 displays **Oh My Pi Send Context** under the same ID.
 
 For VS Code:
 
@@ -42,7 +42,7 @@ For direct delivery to OMP, use the [Firefox setup guide](docs/product/firefox.m
 
 1. Start OMP and leave its prompt open.
 2. Select code in your editor or text on a web page.
-3. Use the default shortcut, **Ctrl+Alt+J** on Linux/Windows or **Cmd+Alt+J** on macOS. In Firefox, you can also right-click and choose **Send selection and link to OMP**.
+3. In editor version 2.12.1 or Firefox, press **Ctrl+Alt+J** on Linux/Windows or **Cmd+Alt+J** on macOS. Editor version 2.7.3 uses **K** instead of **J**. In Firefox, you can also right-click and choose **Send selection and link to OMP**.
 4. Review the context in OMP before submitting your prompt. If the client used clipboard fallback, paste it into OMP first.
 
 Editor selections include a file reference and the selected text by default, plus the workspace root when available. Browser selections include the page link and title; GitHub pull-request selections retain richer source metadata.
