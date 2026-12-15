@@ -77,13 +77,13 @@ test(
     const { diagnostics, savedPreference } = await createIsolatedCli(t, { diagnostics: true })
 
     // Act
-    await assert.rejects(diagnostics("of"), {
-      code: 2,
-      stderr: /^Usage: omp-send-context diagnostics/,
-    })
+    const [invalid] = await Promise.allSettled([diagnostics("of")])
     const { stdout } = await diagnostics("status")
 
     // Assert
+    assert.equal(invalid.status, "rejected")
+    assert.equal(invalid.reason.code, 2)
+    assert.match(invalid.reason.stderr, /^Usage: omp-send-context diagnostics/)
     assert.equal(await savedPreference(), true)
     assert.match(stdout, /Routing diagnostics are on in this directory/)
   }

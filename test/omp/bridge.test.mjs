@@ -223,32 +223,41 @@ test("when a diagnostics argument is invalid, it does not claim a context destin
 test("when /ide diagnostics is switched on and off, the console starts and stops capture", async () => {
   await withBridge(
     0,
-    async ({ commands, handlers, homeDirectory }) => {
+    async ({ commands, handlers, homeDirectory, stateFile }) => {
       // Arrange
+      const pasted = []
       const context = {
         hasUI: true,
         cwd: homeDirectory,
         ui: {
           notify() {},
+          pasteToEditor(prompt) {
+            pasted.push(prompt)
+          },
         },
       }
       const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
       await handlers.get("session_start")({}, context)
+      const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
       const runIde = commands.get("ide").handler
 
       // Act
       await runIde("diagnostics on", context)
-      const [file] = await fs.readdir(logsDirectory)
-      const logPath = path.join(logsDirectory, file)
+      await postContext(state, { prompt: "during capture" })
       await runIde("diagnostics off", context)
+      await postContext(state, { prompt: "after capture" })
+      await handlers.get("session_shutdown")({}, context)
 
       // Assert
+      assert.equal(pasted.join("").trimEnd(), "during capture after capture")
+      const [file] = await fs.readdir(logsDirectory)
+      const logPath = path.join(logsDirectory, file)
       const records = (await fs.readFile(logPath, "utf8"))
         .trim()
         .split("\n")
         .map((line) => JSON.parse(line).event)
-      assert.ok(records.includes("enabled"))
-      assert.equal(records.at(-1), "disabled")
+      const changes = records.filter((event) => ["enabled", "delivery", "disabled"].includes(event))
+      assert.deepEqual(changes, ["enabled", "delivery", "disabled"])
     },
     {
       pluginSettings: { claimIdeContextOnFocus: false },
@@ -382,12 +391,13 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
       const pasted = []
       const context = { hasUI: true, ui: { pasteToEditor: (prompt) => pasted.push(prompt) } }
 
-      // Act
       const startup = handlers.get("session_start")({}, context)
       try {
         await waitFor(() => readStarted)
         await waitFor(() => fs.stat(stateFile).catch(() => false))
         const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
+
+        // Act
         const response = await postContext(state, { prompt: "before diagnostics are ready" })
 
         // Assert
@@ -408,6 +418,8 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
 })
 
 test("when a session switches during its project's initial diagnostics read, the new session records the switch", async () => {
+  // Arrange
+  let readStarted = false
   let finishRead
   const preference = new Promise((resolve) => {
     finishRead = resolve
@@ -431,6 +443,7 @@ test("when a session switches during its project's initial diagnostics read, the
       const logs = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
       const startup = handlers.get("session_start")({}, first)
       try {
+        await waitFor(() => readStarted)
         await waitFor(() => fs.stat(stateFile).catch(() => false))
 
         // Act
@@ -464,7 +477,12 @@ test("when a session switches during its project's initial diagnostics read, the
         await startup
       }
     },
-    { settingsExec: () => preference }
+    {
+      settingsExec(_command, args) {
+        readStarted = args[2] === "get"
+        return preference
+      },
+    }
   )
 })
 
