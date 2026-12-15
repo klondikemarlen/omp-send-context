@@ -61,10 +61,10 @@ test(
 
     // Act
     await diagnostics("on")
+    const { stdout } = await diagnostics("status")
 
     // Assert
     assert.equal(await savedPreference(), true)
-    const { stdout } = await diagnostics("status")
     assert.match(stdout, /Routing diagnostics are on in this directory/)
   }
 )
@@ -77,12 +77,14 @@ test(
     const { diagnostics, savedPreference } = await createIsolatedCli(t, { diagnostics: true })
 
     // Act
-    const invalid = diagnostics("of")
+    await assert.rejects(diagnostics("of"), {
+      code: 2,
+      stderr: /^Usage: omp-send-context diagnostics/,
+    })
+    const { stdout } = await diagnostics("status")
 
     // Assert
-    await assert.rejects(invalid, { code: 2, stderr: /^Usage: omp-send-context diagnostics/ })
     assert.equal(await savedPreference(), true)
-    const { stdout } = await diagnostics("status")
     assert.match(stdout, /Routing diagnostics are on in this directory/)
   }
 )

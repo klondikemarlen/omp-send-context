@@ -8,7 +8,7 @@ import { pathToFileURL } from "node:url"
 import { syncBuiltinESMExports } from "node:module"
 import { performance } from "node:perf_hooks"
 
-import { execPluginConfig } from "./fixtures/diagnostics-plugin-config.mjs"
+import { execPluginConfig as fakeOmpConfig } from "./fixtures/diagnostics-plugin-config.mjs"
 
 import { createBridgeRuntime } from "#root/omp/bridge-runtime.js"
 
@@ -21,7 +21,7 @@ async function withBridge(
     flags = {},
     pluginSettings = {},
     platform = process.platform,
-    settingsExec = execPluginConfig,
+    settingsExec: fakeSettingsExec = fakeOmpConfig,
   } = {}
 ) {
   const originalHome = process.env.HOME
@@ -68,7 +68,7 @@ async function withBridge(
       },
       setLabel() {},
       exec(command, args, { cwd }) {
-        return settingsExec(command, args, { cwd, lockFile: pluginsLockFile })
+        return fakeSettingsExec(command, args, { cwd, lockFile: pluginsLockFile })
       },
       on(eventName, handler) {
         handlers.set(eventName, (event, context) => {
@@ -363,7 +363,7 @@ test("when OMP cannot confirm the effective setting, the console stops capture",
       pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
       settingsExec(command, args, options) {
         if (rejectRead && args[2] === "get") throw new Error("Native read unavailable")
-        return execPluginConfig(command, args, options)
+        return fakeOmpConfig(command, args, options)
       },
     }
   )
@@ -468,6 +468,41 @@ test("when a session switches during its project's initial diagnostics read, the
   )
 })
 
+function rejectNativeSettingsWrite(command, args, options) {
+  if (args[2] === "set") return { code: 1, stdout: "", stderr: "Native write refused" }
+
+  return fakeOmpConfig(command, args, options)
+}
+
+test("when OMP rejects a diagnostics write, the console explains the failure without exposing native stderr", async () => {
+  await withBridge(
+    0,
+    async ({ commands, handlers, homeDirectory }) => {
+      // Arrange
+      const errors = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          notify(message, level) {
+            if (level === "error") errors.push(message)
+          },
+        },
+      }
+      await handlers.get("session_start")({}, context)
+
+      // Act
+      await commands.get("ide").handler("diagnostics on", context)
+
+      // Assert
+      assert.equal(errors.length, 1)
+      assert.match(errors[0], /could not save routing diagnostics/i)
+      assert.doesNotMatch(errors[0], /Native write refused/)
+    },
+    { settingsExec: rejectNativeSettingsWrite }
+  )
+})
+
 test("when OMP rejects a diagnostics write, the console keeps recording", async () => {
   await withBridge(
     0,
@@ -496,19 +531,12 @@ test("when OMP rejects a diagnostics write, the console keeps recording", async 
 
       // Assert
       assert.equal(errors.length, 1)
-      assert.match(errors[0], /could not save routing diagnostics/i)
-      assert.doesNotMatch(errors[0], /Native write refused/)
       await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
       assert.doesNotMatch(await fs.readFile(logPath, "utf8"), /"event":"disabled"/)
     },
     {
       pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
-      settingsExec(command, args, options) {
-        if (args[2] === "set") {
-          return { code: 1, stdout: "", stderr: "Native write refused" }
-        }
-        return execPluginConfig(command, args, options)
-      },
+      settingsExec: rejectNativeSettingsWrite,
     }
   )
 })
