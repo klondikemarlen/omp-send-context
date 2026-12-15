@@ -2,9 +2,6 @@ import { unwatchFile, watchFile } from "node:fs"
 import { homedir } from "node:os"
 import { join } from "node:path"
 
-const SETTINGS_WATCH_INTERVAL = 1_000
-const SETTINGS_CHANGE_DEBOUNCE = 25
-
 export function watchDiagnosticsSettings(cwd, refresh) {
   const files = settingsWatchPaths(cwd)
   let timer
@@ -42,6 +39,9 @@ export function watchDiagnosticsSettings(cwd, refresh) {
     isRefreshPending = false
   }
 }
+
+const SETTINGS_WATCH_INTERVAL = 1_000
+const SETTINGS_CHANGE_DEBOUNCE = 25
 
 function settingsWatchPaths(cwd) {
   const profile = (process.env.OMP_PROFILE ?? process.env.PI_PROFILE)?.trim()
