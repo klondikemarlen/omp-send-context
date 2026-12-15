@@ -259,7 +259,7 @@ test("when /ide diagnostics is switched on and off, the console starts and stops
 test("when a project masks profile opt-in, the console reports off without recording", async () => {
   await withBridge(
     0,
-    async ({ commands, handlers, homeDirectory }) => {
+    async ({ commands, handlers, homeDirectory, pluginsLockFile }) => {
       // Arrange
       const notices = []
       const context = {
@@ -286,6 +286,8 @@ test("when a project masks profile opt-in, the console reports off without recor
       await commands.get("ide").handler("diagnostics on", context)
 
       // Assert
+      const profile = JSON.parse(await fs.readFile(pluginsLockFile, "utf8"))
+      assert.equal(profile.settings["omp-send-context"].diagnostics, true)
       assert.match(notices.at(-1), /Saved routing diagnostics on.*Effective here: off/)
       await assert.rejects(
         fs.access(path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")),
@@ -293,7 +295,7 @@ test("when a project masks profile opt-in, the console reports off without recor
       )
     },
     {
-      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
+      pluginSettings: { claimIdeContextOnFocus: false, diagnostics: false },
     }
   )
 })

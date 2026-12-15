@@ -10,13 +10,8 @@ import { createTerminalFocusObserver } from "./terminal-focus.js"
 import { enableTerminalFocusReports } from "./terminal-focus-mode.js"
 import { registerTerminalFocus } from "./terminal-focus-registration.js"
 import { createRoutingDiagnostics } from "./routing-diagnostics.js"
-import {
-  describeDiagnosticsSetting,
-  DIAGNOSTICS_ACTIONS,
-  DiagnosticsWriteError,
-  runDiagnosticsSettings,
-} from "./run-diagnostics-settings.js"
-import { watchDiagnosticsSettings } from "./watch-diagnostics-settings.js"
+import { describeDiagnosticsSetting, DIAGNOSTICS_ACTIONS } from "./run-diagnostics-settings.js"
+import { createConsoleDiagnosticsSettings } from "./create-console-diagnostics-settings.js"
 
 const PLUGIN_NAME = "omp-send-context"
 const PLUGINS_LOCK_FILE = join(process.env.HOME ?? "", ".omp", "plugins", "omp-plugins.lock.json")
@@ -29,6 +24,7 @@ const RELOAD_ACTIVITY_KEY = Symbol.for("omp-send-context.reload-activity")
 
 export default function ompSendContextExtension(pi) {
   const checkForeground = createGnomeForegroundCheck()
+  const diagnosticsSettings = createConsoleDiagnosticsSettings(pi.exec)
   let pendingForegroundCheck
   let activeContext
   let bridge
@@ -44,8 +40,6 @@ export default function ompSendContextExtension(pi) {
   let pendingClaimedAt = 0
   let focusSettingsGeneration = 0
   let routingDiagnostics
-  let diagnosticsSettingsScope
-  let diagnosticsSettingsQueue = Promise.resolve()
   let observedFocusSetting
 
   pi.setLabel("Send Context to OMP")
@@ -128,8 +122,7 @@ export default function ompSendContextExtension(pi) {
     }
     pendingClaimedAt = 0
     stopFocusSettingsWatcher()
-    diagnosticsSettingsScope?.stop()
-    diagnosticsSettingsScope = undefined
+    diagnosticsSettings.stop()
     disableFocusClaiming()
     activeContext = undefined
     await closeServer()
@@ -229,7 +222,7 @@ export default function ompSendContextExtension(pi) {
 
     let result
     try {
-      result = await refreshConsoleDiagnostics(ctx.cwd ?? process.cwd(), action)
+      result = await diagnosticsSettings.update(ctx.cwd ?? process.cwd(), action)
     } catch (error) {
       ctx.ui.notify(error.message, "error")
       return
@@ -256,57 +249,8 @@ export default function ompSendContextExtension(pi) {
   }
 
   async function recordSessionDiagnostics(ctx, event) {
-    await watchConsoleDiagnostics(ctx)
+    await diagnosticsSettings.watch(ctx.cwd ?? process.cwd(), routingDiagnostics)
     if (activeContext === ctx) routingDiagnostics?.record(event)
-  }
-
-  function watchConsoleDiagnostics(ctx) {
-    const cwd = ctx.cwd ?? process.cwd()
-    if (diagnosticsSettingsScope?.cwd === cwd) return
-
-    if (diagnosticsSettingsScope !== undefined) {
-      diagnosticsSettingsScope.stop()
-      routingDiagnostics.setEnabled(false)
-    }
-
-    function refresh() {
-      return refreshConsoleDiagnostics(cwd, "status").catch(() => {})
-    }
-
-    const stop = watchDiagnosticsSettings(cwd, refresh)
-    diagnosticsSettingsScope = { cwd, stop }
-    return refresh()
-  }
-
-  function refreshConsoleDiagnostics(cwd, action) {
-    const scope = diagnosticsSettingsScope
-    const operation = diagnosticsSettingsQueue.then(async () => {
-      let result
-      try {
-        result = await runDiagnosticsSettings(action, { cwd, exec: pi.exec })
-      } catch (error) {
-        if (!(error instanceof DiagnosticsWriteError)) {
-          await applyConsoleDiagnostics(scope, cwd, false)
-        }
-        throw error
-      }
-      await applyConsoleDiagnostics(scope, cwd, result.enabled)
-      return result
-    })
-    diagnosticsSettingsQueue = operation.catch(() => {})
-    return operation
-  }
-
-  function applyConsoleDiagnostics(scope, cwd, enabled) {
-    if (
-      scope?.cwd !== cwd ||
-      scope !== diagnosticsSettingsScope ||
-      routingDiagnostics.enabled === enabled
-    ) {
-      return
-    }
-    routingDiagnostics.record("settings_changed")
-    return routingDiagnostics.setEnabled(enabled)
   }
 
   async function readFocusSetting() {

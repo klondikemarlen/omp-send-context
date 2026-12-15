@@ -55,7 +55,8 @@ function settingsWatchPaths(cwd) {
   }
 
   // These files only invalidate the cached recording decision. OMP resolves which source wins.
-  const files = new Set([join(cwd, ".omp", "plugin-overrides.json")])
+  const projectOverridesFile = join(cwd, ".omp", "plugin-overrides.json")
+  const files = new Set([projectOverridesFile])
   for (const root of roots) {
     let profileRoot = root
     if (profile && profile !== "default") profileRoot = join(root, "profiles", profile)

@@ -24,7 +24,8 @@ export async function execPluginConfig(command, args, { lockFile, cwd }) {
   if (action === "get" && value === "--json") {
     const overrides = await readProjectOverride(cwd, plugin)
     const diagnostics = overrides ?? settings.diagnostics ?? false
-    return { code: 0, stdout: JSON.stringify({ diagnostics }), stderr: "" }
+    const stdout = JSON.stringify({ diagnostics })
+    return { code: 0, stdout, stderr: "" }
   }
 
   throw new Error("Unsupported diagnostics action")
