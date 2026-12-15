@@ -2,18 +2,7 @@
 
 This directory owns the GNOME Shell companion candidate. See the [GNOME product guide](/docs/product/gnome-shell.md) for released installation, shortcuts, and selection limits.
 
-The companion reads global PRIMARY selection while a recognized Ptyxis window is focused and sends it through the active OMP bridge. The focus check does not establish selection ownership. It does not patch or inject into Ptyxis; Ptyxis has no supported plugin ABI for this integration. The current metadata targets GNOME Shell 50.
-
-## Use one desktop shortcut in Firefox and Ptyxis (candidate)
-
-Install the companion candidate and Firefox add-on 1.8.32 or later. Native host 1.7.6 or later supports the shortcut; use native host 1.7.7 or later to distinguish a confirmed refusal from an unknown delivery result. Follow the [native host setup](/docs/product/firefox.md#install-the-linux-native-messaging-host), including registration for sandboxed Firefox. After upgrading the host, restart Firefox so it starts the updated receiver.
-
-1. In **Extensions → OMP Send Context → Preferences → Desktop Shortcut**, choose **Change…** and press the chord you want, for example **Ctrl+Shift+J**. Escape cancels; Clear unassigns. New installations start unassigned.
-2. Enable **Allow the GNOME shortcut in Firefox** in exactly one Firefox profile. If the receiver was installed after Firefox started, choose **Reconnect**.
-3. Select text in focused Firefox or Ptyxis and press the shortcut once. Firefox supplies its own selection and page metadata; Ptyxis keeps its terminal behavior. While Firefox has focus, the GNOME shortcut takes precedence over a browser shortcut such as **Ctrl+Shift+J** for Browser Console.
-4. To use the same chord in Devin or VS Code, assign it to `ompContext.insertEditorContext` in the editor’s keyboard shortcuts. The companion releases the binding in excluded desktop applications; the editor receives the original keypress.
-
-If you switch tabs in the same Firefox window before the handoff is committed, Firefox can decline it before delivery. The candidate with the updated host reports that nothing was delivered when it receives that confirmation. If the reply is lost, or either component is older, check OMP before sending again: the companion cannot distinguish that failure from an unconfirmed delivery. It does not retry automatically.
+The companion reads global PRIMARY selection while a recognized Ptyxis window is focused and sends it through the active OMP bridge. The focus check does not establish selection ownership. It does not patch or inject into Ptyxis; Ptyxis has no supported plugin ABI for this integration. Firefox owns its own selection. For the shared shortcut and Firefox opt-in released in version 14, follow the [product guide](/docs/product/gnome-shell.md#configure-your-shortcut). The current metadata targets GNOME Shell 50.
 
 ## Send a desktop application selection (candidate)
 

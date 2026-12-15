@@ -6,7 +6,7 @@ Start with the [project README](../README.md) to install a released client and s
 
 - [Editor context](product/editor.md): VS Code and Devin Desktop installation, packet settings, updates, and OMP console selection.
 - [Firefox context](product/firefox.md): supported pages, native-host installation, sandbox registration, clipboard fallback, and privacy.
-- [GNOME Shell: Ptyxis context](product/gnome-shell.md): approved companion installation, explicit shortcut setup, PRIMARY selection limits, and updates.
+- [GNOME Shell context](product/gnome-shell.md): approved companion installation, shortcut setup for Ptyxis and Firefox, and selection limits.
 - [Troubleshooting](product/troubleshooting.md): delivery failures, stale installs, and selecting the right console.
 
 ## Understand the system
@@ -18,7 +18,7 @@ Start with the [project README](../README.md) to install a released client and s
 
 - [Local development](workflows/development.md): repository ownership, checkout setup, isolated Node/TypeScript checks, native-host verification, and test-authoring guidance.
 - [Release workflow](workflows/release.md): issue/PR discipline, Marketplace publishing, and fresh-process installation checks.
-- [Firefox publishing](workflows/firefox-publishing.md): AMO signing, native-host PPA packaging, and observed post-publish verification.
+- [Firefox publishing](workflows/firefox-publishing.md): AMO signing, native-host packaging through OBS, and observed post-publish verification.
 
 ## Verify behavior
 

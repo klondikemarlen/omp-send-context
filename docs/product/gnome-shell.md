@@ -1,10 +1,8 @@
-# GNOME Shell: Ptyxis context
+# GNOME Shell: Ptyxis and Firefox context
 
-The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10625/omp-send-context/) sends PRIMARY selections while a Ptyxis window is focused. [Version 10](https://extensions.gnome.org/review/79349) is available for **GNOME Shell 50**. GNOME's extension version is independent of the OMP plugin version.
+The [OMP Send Context GNOME extension](https://extensions.gnome.org/extension/10625/omp-send-context/) lets you assign one desktop shortcut for Ptyxis and opt-in Firefox. [Version 14](https://extensions.gnome.org/review/80002/) is the current approved release for **GNOME Shell 50**. Its version is independent of the OMP plugin and Firefox add-on versions.
 
-The published v8 and v10 companions capture only from Ptyxis. Use the Firefox add-on for browser selections and the editor integration for VS Code and Devin.
-
-[Version 14 release notes](/CHANGELOG.md#gnome-shell-companion-v14) cover the Firefox handoff, shortcut Preferences, and more reliable Ptyxis selection. [GNOME received v14 for review](https://extensions.gnome.org/review/80002/) after the fixes requested in the [v13 review](https://extensions.gnome.org/review/79605/). These changes are not in the public v10 download.
+[Version 14 adds shortcut Preferences and Firefox support](/CHANGELOG.md#gnome-shell-companion-v14) to the earlier Ptyxis-only releases. It does not capture selections from other desktop applications. Use the [editor extension](editor.md) for VS Code or Devin Desktop.
 
 ## Install
 
@@ -15,7 +13,7 @@ The published v8 and v10 companions capture only from Ptyxis. Use the Firefox ad
    ```
 
 2. Start a fresh OMP process. See the [editor guide](/docs/product/editor.md#install-or-update) for OMP requirements and updates.
-3. Install the companion from its [GNOME Extensions listing](https://extensions.gnome.org/extension/10625/omp-send-context/) on GNOME Shell 50. For a manual download, select Shell 50 and extension version 10, then install that downloaded ZIP:
+3. Install the companion from its [GNOME Extensions listing](https://extensions.gnome.org/extension/10625/omp-send-context/) on GNOME Shell 50. For a manual download, select Shell 50 and extension version 14, then install that downloaded ZIP:
 
    ```bash
    gnome-extensions install /path/to/downloaded.shell-extension.zip
@@ -45,42 +43,41 @@ Keep using the current shortcut. At your next normal login, Shell loads the file
 
 ## Configure your shortcut
 
-There is no shortcut assigned by default. GNOME's **Settings → Keyboard → Custom Shortcuts** launches commands; do not add a second binding there.
+On a fresh installation, no shortcut is assigned. Upgrading keeps an existing shortcut.
 
-**Released versions 8 and 10** do not include the preferences window. To configure those versions from a terminal:
+1. In the **Extensions** app, open **Preferences** for **OMP Send Context**.
+2. Under **Desktop Shortcut**, select **Change…** and press the keys you want. **Esc** cancels recording; **Clear** removes the shortcut.
 
-```bash
-UUID='omp-send-context-gnome@klondikemarlen.github.io'
-SCHEMA_DIR="$HOME/.local/share/gnome-shell/extensions/$UUID/schemas"
-
-GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
-  gsettings set org.gnome.shell.extensions.omp-send-context \
-  desktop-shortcut "['<Control><Alt><Shift>j']"
-
-GSETTINGS_SCHEMA_DIR="$SCHEMA_DIR" \
-  gsettings get org.gnome.shell.extensions.omp-send-context desktop-shortcut
-```
-
-GNOME reserves the shortcut globally, even in applications the companion ignores. Versions 8 and 10 handle only Ptyxis: if you also want the independent Firefox or editor command on **Ctrl+Alt+J**, choose a different desktop shortcut. The Firefox context menu remains available.
+Do not add a second binding in GNOME's **Settings → Keyboard → Custom Shortcuts**. Version 14 claims the configured shortcut only while Ptyxis or Firefox is focused. Other applications can use the same keys for their own shortcuts.
 
 ## Send context
+
+### Send from Ptyxis
 
 1. Leave a fresh OMP prompt open in the same account. With multiple consoles, run `/ide` in the intended receiving console; later supported terminal activity can change that selection. See [terminal routing](/docs/product/troubleshooting.md).
 2. Focus Ptyxis and freshly select harmless terminal text with the mouse. Keep that window focused until delivery completes.
 3. Press your configured shortcut once.
 4. Confirm the **Context sent to OMP.** notification and one handoff in the intended OMP prompt. Review the text before submitting it to your model.
 
-The handoff includes application identity, window title, and bounded selected text. It does not invent file paths, browser URLs, diagnostics, or line ranges. Delivery failures produce a notification; unlike the editor and Firefox clients, the GNOME companion does **not** copy a fallback packet to CLIPBOARD.
+The handoff includes application identity, window title, and bounded selected text. There is no clipboard fallback. If you switch windows during a send, GNOME can suppress the result notification. Check the OMP prompt before trying again.
+
+### Send from Firefox
+
+1. Install Firefox add-on **1.8.32 or newer** and [Linux native host **1.7.6 or newer**](firefox.md#install-the-linux-native-messaging-host), including sandbox registration if you use Snap or Flatpak. Restart Firefox after upgrading the host.
+2. In exactly one Firefox profile, open the add-on's toolbar popup and enable **Allow the GNOME shortcut in Firefox**. Choose **Reconnect** if the receiver was installed after Firefox started.
+3. Focus Firefox, select text on an eligible web page, and press your configured desktop shortcut. The add-on supplies the selection and page link. Review the handoff in OMP, or paste it from the clipboard if the add-on reports clipboard fallback.
+
+Version 14 with native host **1.7.7 or newer** can tell you when Firefox declined before sending, for example after you switched tabs. If delivery is unconfirmed, check OMP before trying again. The companion does not retry automatically. The Firefox add-on's own context-menu command remains available without GNOME handoff.
 
 ## Selection and privacy limits
 
-PRIMARY is the desktop selection buffer, not the ordinary copy/paste CLIPBOARD. This version checks that Ptyxis is focused, but the global PRIMARY API does not prove which application owns the text. A previous selection can survive a focus change. Always make a new selection in the focused Ptyxis window immediately before invoking the shortcut, and inspect the inserted handoff; do not rely on the focus check as a selection-provenance guarantee.
+PRIMARY is the desktop selection buffer, not the ordinary copy/paste CLIPBOARD. The companion reads PRIMARY for Ptyxis, not Firefox. Its focus check does not prove which application owns the text: a previous selection can survive a focus change. Always make a new selection in the focused Ptyxis window immediately before invoking the shortcut, and inspect the inserted handoff.
 
 The companion reads PRIMARY only when you invoke its shortcut in a recognized Ptyxis window. It does not monitor selections in the background or substitute CLIPBOARD content. Selected text and window titles can contain secrets; use non-sensitive content and review the handoff before sending it to a model. Delivery uses the same account's authenticated local OMP bridge.
 
 ## Update or remove
 
-Use GNOME Extensions to obtain compatible approved updates. For a downloaded replacement ZIP, use `gnome-extensions install --force /path/to/downloaded.shell-extension.zip`, then log out and back in before exercising the new code. Verify the installed version and state with `gnome-extensions info` as above. Update the OMP plugin separately and restart its consoles.
+Let GNOME download compatible store updates for your next login, or [stage a downloaded release ZIP](#install) without interrupting a working session. After logging back in, confirm the version and state with `gnome-extensions info` as above. Update the OMP plugin separately and restart its consoles.
 
 To remove the companion:
 

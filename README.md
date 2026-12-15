@@ -6,7 +6,7 @@ Context is sent only when you invoke a shortcut or command. It is inserted into 
 
 ## Install
 
-Install the OMP plugin, then choose an editor or browser client.
+For direct delivery, install the OMP plugin, then choose an editor or browser client. If you only want Firefox to copy context to your clipboard, you can skip the OMP plugin and native host.
 
 ### 1. Install the OMP plugin
 
@@ -20,7 +20,7 @@ Start a fresh OMP process after installation.
 
 ### 2. Choose your client
 
-**VS Code or Devin Desktop:** find **Oh My Pi Send Context** in your editor's Extensions view, or install from the [Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context).
+**VS Code 1.94 or newer, or Devin Desktop:** install [`klondikemarlen.omp-send-context` from the Visual Studio Marketplace](https://marketplace.visualstudio.com/items?itemName=klondikemarlen.omp-send-context). You can also search for that ID in the editor's Extensions view.
 
 For VS Code:
 
@@ -34,15 +34,15 @@ For Devin Desktop:
 devin-desktop --install-extension klondikemarlen.omp-send-context
 ```
 
-**Firefox:** install [OMP Send Context from Mozilla Add-ons](https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/). It works with selected text on eligible HTTP(S) pages, including GitHub pull requests. Firefox-protected pages and local files are excluded.
+**Firefox 142 or newer:** install [OMP Send Context from Mozilla Add-ons](https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/). It works with selected text on eligible HTTP(S) pages, including GitHub pull requests. Firefox-protected pages and local files are excluded.
 
-The add-on can copy context to your clipboard without additional setup. For direct delivery to OMP, use the [Firefox setup guide](docs/product/firefox.md#install-the-linux-native-messaging-host) to install the separate Linux native-messaging host. It covers APT setup and migration from the old PPA on Ubuntu 26.04 `amd64`, plus installation from a checkout.
+For direct delivery to OMP, use the [Firefox setup guide](docs/product/firefox.md#install-the-linux-native-messaging-host) to install the separate Linux native-messaging host. It covers APT setup and migration from the old PPA on Ubuntu 26.04 `amd64`, plus installation from a checkout.
 
 ## Send context
 
 1. Start OMP and leave its prompt open.
 2. Select code in your editor or text on a web page.
-3. Press **Ctrl+Alt+J** on Linux/Windows or **Cmd+Alt+J** on macOS. In Firefox, you can also right-click and choose **Send selection and link to OMP**.
+3. In your editor, run **OMP Context: Insert Editor Context** from the Command Palette. To see or change its shortcut, find the same command in Keyboard Shortcuts. In Firefox, right-click and choose **Send selection and link to OMP**, or use its default shortcut: **Ctrl+Alt+J** on Linux/Windows or **Cmd+Alt+J** on macOS.
 4. Review the context in OMP before submitting your prompt. If the client used clipboard fallback, paste it into OMP first.
 
 Editor selections include a file reference and the selected text by default, plus the workspace root when available. Browser selections include the page link and title; GitHub pull-request selections retain richer source metadata.
@@ -88,6 +88,7 @@ Firefox does not persist page context or collect telemetry. Its opt-in debug log
 - [Knowledge base](docs/README.md): product guides, architecture, developer workflows, and QA scenarios.
 - [Editor guide](docs/product/editor.md): packet modes, settings, and terminal routing.
 - [Firefox guide](docs/product/firefox.md): direct delivery, sandbox setup, and clipboard fallback.
+- [GNOME Shell companion](docs/product/gnome-shell.md): a separate, configurable desktop shortcut for Ptyxis and opt-in Firefox on GNOME Shell 50.
 - [Contributing locally](docs/workflows/development.md): checkout setup and verification.
 - [Changelog](CHANGELOG.md) · [Report an issue](https://github.com/klondikemarlen/omp-send-context/issues)
 

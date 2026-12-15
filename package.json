@@ -1,8 +1,13 @@
 {
   "name": "omp-send-context",
-  "displayName": "Oh My Pi Send Context",
-  "description": "Send VS Code selections to Oh My Pi with Ctrl+Alt+J.",
-  "version": "2.12.0",
+  "displayName": "OMP Send Context",
+  "description": "Send selected code and its file reference from VS Code or Devin Desktop to your Oh My Pi (OMP) prompt for review.",
+  "version": "2.12.1",
+  "icon": "firefox/icons/icon-128.png",
+  "galleryBanner": {
+    "color": "#243653",
+    "theme": "dark"
+  },
   "publisher": "klondikemarlen",
   "type": "module",
   "license": "MIT",
@@ -24,8 +29,7 @@
     "ai",
     "agent",
     "coding-agent",
-    "claude",
-    "opencode"
+    "devin"
   ],
   "engines": {
     "vscode": "^1.94.0"
@@ -47,6 +51,7 @@
   "files": [
     "bin/omp-send-context",
     "dist/extension.cjs",
+    "firefox/icons/icon-128.png",
     "omp",
     "gnome-shell",
     "README.md",
@@ -103,7 +108,7 @@
           ],
           "default": "agentHandoff",
           "order": 10,
-          "description": "What the Ctrl+Alt+J command sends. agentHandoff sends the bounded handoff packet by default; editorContext keeps the minimal file/selection prompt."
+          "description": "What the Insert Editor Context command sends. agentHandoff sends the bounded handoff packet by default; editorContext keeps the minimal file/selection prompt."
         },
         "ompContext.contentMode": {
           "type": "string",
