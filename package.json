@@ -187,8 +187,6 @@
     "globals": "14.0.0",
     "jszip": "^3.10.1",
     "prettier": "3.9.6",
-    "prettier-plugin-embed": "0.5.1",
-    "prettier-plugin-sql": "0.20.0",
     "selenium-webdriver": "^4.46.0",
     "tsx": "^4.20.3",
     "typescript": "^5.8.3",
