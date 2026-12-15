@@ -59,7 +59,7 @@ Do not add a second binding in GNOME's **Settings → Keyboard → Custom Shortc
 3. Press your configured shortcut once.
 4. Confirm the **Context sent to OMP.** notification and one handoff in the intended OMP prompt. Review the text before submitting it to your model.
 
-The handoff includes application identity, window title, and bounded selected text. It does not invent file paths, browser URLs, diagnostics, or line ranges. If Ptyxis delivery fails, GNOME shows a notification and does not copy the packet to your clipboard.
+The handoff includes application identity, window title, and bounded selected text. There is no clipboard fallback. If you switch windows during a send, GNOME can suppress the result notification. Check the OMP prompt before trying again.
 
 ### Send from Firefox
 
