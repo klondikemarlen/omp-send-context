@@ -238,9 +238,8 @@ export default function ompSendContextExtension(pi) {
     }
 
     if (action === "status") {
-      const nextAction = result.enabled ? "off" : "on"
       ctx.ui.notify(
-        `${message} ${details} Change this profile: /ide diagnostics ${nextAction}`,
+        `${message} ${details} Profile controls: /ide diagnostics on or /ide diagnostics off.`,
         "info"
       )
       return

@@ -381,10 +381,10 @@ test("when the diagnostics preference read is pending, the bridge still accepts 
     async ({ handlers, stateFile }) => {
       const pasted = []
       const context = { hasUI: true, ui: { pasteToEditor: (prompt) => pasted.push(prompt) } }
-      const startup = handlers.get("session_start")({}, context)
 
+      // Act
+      const startup = handlers.get("session_start")({}, context)
       try {
-        // Act
         await waitFor(() => readStarted)
         await waitFor(() => fs.stat(stateFile).catch(() => false))
         const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
@@ -438,6 +438,7 @@ test("when OMP rejects a diagnostics write, the console keeps recording", async 
       assert.match(errors[0], /could not save routing diagnostics/i)
       assert.doesNotMatch(errors[0], /Native write refused/)
       await waitFor(async () => (await fs.readFile(logPath, "utf8")).includes('"event":"delivery"'))
+      assert.doesNotMatch(await fs.readFile(logPath, "utf8"), /"event":"disabled"/)
     },
     {
       pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },
