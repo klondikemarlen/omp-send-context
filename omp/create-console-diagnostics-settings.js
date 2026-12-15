@@ -30,7 +30,9 @@ export function createConsoleDiagnosticsSettings(exec) {
       try {
         result = await runDiagnosticsSettings(action, { cwd, exec })
       } catch (error) {
-        if (!(error instanceof DiagnosticsWriteError)) await apply(scope, cwd, false)
+        if (!(error instanceof DiagnosticsWriteError)) {
+          await apply(scope, cwd, false)
+        }
         throw error
       }
       await apply(scope, cwd, result.enabled)
@@ -41,7 +43,10 @@ export function createConsoleDiagnosticsSettings(exec) {
   }
 
   function apply(scope, cwd, enabled) {
-    if (scope?.cwd !== cwd || scope !== currentScope || scope.recorder.enabled === enabled) return
+    if (scope?.cwd !== cwd || scope !== currentScope) {
+      return
+    }
+    if (scope.recorder.enabled === enabled) return
 
     scope.recorder.record("settings_changed")
     return scope.recorder.setEnabled(enabled)

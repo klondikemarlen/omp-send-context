@@ -416,8 +416,18 @@ test("when a session switches during its project's initial diagnostics read, the
     0,
     async ({ handlers, homeDirectory, stateFile }) => {
       // Arrange
-      const first = { hasUI: true, cwd: homeDirectory, ui: {} }
-      const second = { hasUI: true, cwd: homeDirectory, ui: {} }
+      const first = {
+        hasUI: true,
+        cwd: homeDirectory,
+        sessionManager: { getSessionId: () => "outgoing-session" },
+        ui: {},
+      }
+      const second = {
+        hasUI: true,
+        cwd: homeDirectory,
+        sessionManager: { getSessionId: () => "incoming-session" },
+        ui: {},
+      }
       const logs = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
       const startup = handlers.get("session_start")({}, first)
       try {
@@ -426,13 +436,29 @@ test("when a session switches during its project's initial diagnostics read, the
         // Act
         const switching = handlers.get("session_switch")({}, second)
         finishRead({ code: 0, stdout: '{"diagnostics":true}' })
-        await switching
+        await Promise.all([startup, switching])
 
         // Assert
         const [file] = await fs.readdir(logs)
+        const logPath = path.join(logs, file)
         await waitFor(async () =>
-          (await fs.readFile(path.join(logs, file), "utf8")).includes('"event":"session_switch"')
+          (await fs.readFile(logPath, "utf8")).includes('"event":"session_switch"')
         )
+        const records = (await fs.readFile(logPath, "utf8"))
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line))
+        const lifecycle = records.filter(
+          ({ event }) => event === "session_start" || event === "session_switch"
+        )
+        assert.deepEqual(
+          lifecycle.map(({ event }) => event),
+          ["session_switch"]
+        )
+        const snapshot = records
+          .slice(0, records.indexOf(lifecycle[0]))
+          .findLast(({ event }) => event === "snapshot")
+        assert.equal(snapshot?.details.sessionId, "incoming-session")
       } finally {
         finishRead({ code: 0, stdout: '{"diagnostics":true}' })
         await startup
