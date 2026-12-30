@@ -76,71 +76,174 @@ describe(
       })
     })
 
-    for (const [condition, action, methods] of [
-      ["there is no focused window", "no-focus", []],
-      ["the session is locked", "locked", []],
-      ["the session locks and unlocks during preparation", "lock-and-unlock", ["Prepare"]],
-      ["the Firefox window loses focus during preparation", "lose-focus", ["Prepare"]],
-      ["focus leaves Firefox and returns during preparation", "return-to-focus", ["Prepare"]],
-      ["the extension is disabled and re-enabled during preparation", "disable", ["Prepare"]],
-    ]) {
-      test(`when ${condition}, there is no commit or notification`, async () => {
-        // Arrange
-        const application = { wmClass: "firefox" }
+    test("when there is no focused window, the shortcut stays inactive", async () => {
+      // Arrange
+      const action = "no-focus"
 
-        // Act
-        const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(
-          action,
-          application
-        )
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
-        // Assert
-        assert.deepEqual(
-          desktopCalls.map(({ method }) => method),
-          methods
-        )
-        assert.deepEqual(notifications, [])
-        assert.equal(clipboardReads, 0)
-      })
-    }
+      // Assert
+      assert.deepEqual(desktopCalls, [])
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
 
-    for (const [condition, action, methods, message] of [
-      ["no Firefox profile is connected", "unavailable", [], /enable desktop handoff/i],
-      ["multiple Firefox profiles are connected", "ambiguous", [], /only one profile/i],
-      ["Firefox declines the capture", "prepare-refused", ["Prepare"], /active tab/i],
-      [
-        "the D-Bus owner changes during preparation",
-        "replace-connection",
-        ["Prepare"],
-        /connection changed/i,
-      ],
-      [
-        "a second Firefox profile connects during preparation",
-        "late-ambiguity",
-        ["Prepare"],
-        /only one profile/i,
-      ],
-    ]) {
-      test(`when ${condition}, the shortcut reports the problem without committing`, async () => {
-        // Arrange
-        const application = { wmClass: "firefox" }
+    test("when the session is locked, the shortcut stays inactive", async () => {
+      // Arrange
+      const action = "locked"
 
-        // Act
-        const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(
-          action,
-          application
-        )
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
-        // Assert
-        assert.deepEqual(
-          desktopCalls.map(({ method }) => method),
-          methods
-        )
-        assert.equal(notifications.length, 1)
-        assert.match(notifications[0], message)
-        assert.equal(clipboardReads, 0)
-      })
-    }
+      // Assert
+      assert.deepEqual(desktopCalls, [])
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when the session locks and unlocks during preparation, the shortcut cancels silently", async () => {
+      // Arrange
+      const action = "lock-and-unlock"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when the Firefox window loses focus during preparation, the shortcut cancels silently", async () => {
+      // Arrange
+      const action = "lose-focus"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when focus leaves Firefox and returns during preparation, the shortcut cancels silently", async () => {
+      // Arrange
+      const action = "return-to-focus"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when the extension is disabled and re-enabled during preparation, the shortcut cancels silently", async () => {
+      // Arrange
+      const action = "disable"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.deepEqual(notifications, [])
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when no Firefox profile is connected, the shortcut reports the problem without committing", async () => {
+      // Arrange
+      const action = "unavailable"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(desktopCalls, [])
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /enable desktop handoff/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when multiple Firefox profiles are connected, the shortcut reports the problem without committing", async () => {
+      // Arrange
+      const action = "ambiguous"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(desktopCalls, [])
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /only one profile/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when Firefox declines the capture, the shortcut reports the problem without committing", async () => {
+      // Arrange
+      const action = "prepare-refused"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /active tab/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when the D-Bus owner changes during preparation, the shortcut reports the problem without committing", async () => {
+      // Arrange
+      const action = "replace-connection"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /connection changed/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when a second Firefox profile connects during preparation, the shortcut reports the problem without committing", async () => {
+      // Arrange
+      const action = "late-ambiguity"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assert.deepEqual(
+        desktopCalls.map(({ method }) => method),
+        ["Prepare"]
+      )
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /only one profile/i)
+      assert.equal(clipboardReads, 0)
+    })
 
     test("when a second press overlaps commitment, only one handoff reaches Firefox", async () => {
       // Arrange
@@ -167,28 +270,47 @@ describe(
       assert.deepEqual(notifications, ["Firefox declined the handoff. No context was sent."])
     })
 
-    for (const [condition, action] of [
-      ["an older connector returns false", "commit-refused"],
-      ["a D-Bus error interrupts commit", "commit-error"],
-      ["commit times out", "commit-timeout"],
-    ]) {
-      test(`when ${condition}, the shortcut does not retry and directs the user to check OMP`, async () => {
-        // Arrange
-        const application = { wmClass: "firefox" }
+    test("when an older connector returns false, the shortcut warns without retrying", async () => {
+      // Arrange
+      const action = "commit-refused"
 
-        // Act
-        const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(
-          action,
-          application
-        )
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
-        // Assert
-        assertSingleHandoff(desktopCalls)
-        assert.equal(notifications.length, 1)
-        assert.match(notifications[0], /check OMP before trying again/i)
-        assert.equal(clipboardReads, 0)
-      })
-    }
+      // Assert
+      assertSingleHandoff(desktopCalls)
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /check OMP before trying again/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when a D-Bus error interrupts commit, the shortcut warns without retrying", async () => {
+      // Arrange
+      const action = "commit-error"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assertSingleHandoff(desktopCalls)
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /check OMP before trying again/i)
+      assert.equal(clipboardReads, 0)
+    })
+
+    test("when commit times out, the shortcut warns without retrying", async () => {
+      // Arrange
+      const action = "commit-timeout"
+
+      // Act
+      const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
+
+      // Assert
+      assertSingleHandoff(desktopCalls)
+      assert.equal(notifications.length, 1)
+      assert.match(notifications[0], /check OMP before trying again/i)
+      assert.equal(clipboardReads, 0)
+    })
 
     test("when focus is lost during a failed commit, the shortcut stays silent without retrying", async () => {
       // Arrange
