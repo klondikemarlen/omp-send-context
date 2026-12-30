@@ -272,9 +272,10 @@ test("when the host is missing at opt-in, Firefox stays enabled but disconnected
   // Act
   await enableHandoff(firefox)
   await settled()
+  const state = await firefox.fromPopup({ type: "get-desktop-handoff" })
 
   // Assert
-  assert.deepEqual(await firefox.fromPopup({ type: "get-desktop-handoff" }), {
+  assert.deepEqual(state, {
     supported: true,
     enabled: true,
     connected: false,
@@ -386,19 +387,16 @@ test("when native delivery fails at commit, Firefox copies the prompt once", asy
   // Arrange
   const firefox = createFirefox({ nativeDelivery: { ok: false } })
   await enableHandoff(firefox)
-
-  // Act
   const prepared = await firefox.request("prepare")
-
-  // Assert
-  assert.equal(prepared.ok, true)
-  assert.deepEqual(firefox.clipboardWrites, [])
+  const copiesBeforeCommit = firefox.clipboardWrites.length
 
   // Act
   const committed = await firefox.request("commit")
   const repeated = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
+  assert.equal(copiesBeforeCommit, 0)
   assert.equal(committed.ok, true)
   assert.equal(repeated.ok, false)
   assert.equal(firefox.nativeDeliveries.length, 1)
@@ -426,28 +424,23 @@ test("when the document is replaced at the same URL, Firefox rejects the commit"
   // Arrange
   const firefox = createFirefox()
   await enableHandoff(firefox)
-  await firefox.request("prepare")
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.loadDocument()
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
-async function prepareDesktopSelection() {
+test("when Firefox loses and regains focus, Firefox rejects the desktop commit", async () => {
+  // Arrange
   const firefox = createFirefox()
   await enableHandoff(firefox)
   const prepared = await firefox.request("prepare")
-  assert.equal(prepared.ok, true)
-  return firefox
-}
-
-test("when Firefox loses and regains focus, Firefox rejects the desktop commit", async () => {
-  // Arrange
-  const firefox = await prepareDesktopSelection()
 
   // Act
   await firefox.browser.windows.onFocusChanged.emit(-1)
@@ -455,13 +448,16 @@ test("when Firefox loses and regains focus, Firefox rejects the desktop commit",
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the user switches tabs and returns, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   await firefox.browser.tabs.onActivated.emit({ windowId: 12, tabId: 43 })
@@ -469,91 +465,112 @@ test("when the user switches tabs and returns, Firefox rejects the desktop commi
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the page loses focus to browser chrome, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.pageEvent("blur")
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the page leaves for another document, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.pageEvent("pagehide")
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the active tab starts navigating, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   await firefox.browser.tabs.onUpdated.emit(42, { status: "loading" }, { active: true })
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the window is unfocused at commit time, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.setWindow({ id: 12, focused: false })
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the active tab differs at commit time, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.setTab({ id: 43 })
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the prepared request expires, Firefox rejects the desktop commit", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
 
   // Act
   firefox.advance(4001)
   const committed = await firefox.request("commit")
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.equal(committed.ok, false)
   assert.deepEqual(firefox.nativeDeliveries, [])
 })
 
 test("when the native port disconnects during document recheck, Firefox starts no delivery", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
   firefox.delayConfirmation()
   const pendingCommit = firefox.request("commit")
   await settled()
@@ -564,13 +581,16 @@ test("when the native port disconnects during document recheck, Firefox starts n
   await pendingCommit
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.ok(!firefox.controlReplies.some((reply) => reply.type === "committed" && reply.ok))
 })
 
 test("when the response budget expires during document recheck, Firefox starts no delivery", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
   firefox.delayConfirmation()
   const pendingCommit = firefox.request("commit")
   await settled()
@@ -581,13 +601,16 @@ test("when the response budget expires during document recheck, Firefox starts n
   await pendingCommit
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.ok(!firefox.controlReplies.some((reply) => reply.type === "committed" && reply.ok))
 })
 
 test("when the acknowledgement cannot be written during document recheck, Firefox starts no delivery", async () => {
   // Arrange
-  const firefox = await prepareDesktopSelection()
+  const firefox = createFirefox()
+  await enableHandoff(firefox)
+  const prepared = await firefox.request("prepare")
   firefox.delayConfirmation()
   const pendingCommit = firefox.request("commit")
   await settled()
@@ -598,6 +621,7 @@ test("when the acknowledgement cannot be written during document recheck, Firefo
   await pendingCommit
 
   // Assert
+  assert.equal(prepared.ok, true)
   assert.deepEqual(firefox.nativeDeliveries, [])
   assert.ok(!firefox.controlReplies.some((reply) => reply.type === "committed" && reply.ok))
 })

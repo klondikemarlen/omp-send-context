@@ -73,13 +73,15 @@ test("when the user toggles debug logging on, the popup marks the button as pres
   const { element } = openPopup()
   await settled()
   const debugButton = element("#debug")
-  assert.equal(debugButton["aria-pressed"], "false")
-  assert.equal(element("#logging-state").textContent, "Off")
+  const initialPressed = debugButton["aria-pressed"]
+  const initialLabel = element("#logging-state").textContent
 
   // Act
   await debugButton.click()
 
   // Assert
+  assert.equal(initialPressed, "false")
+  assert.equal(initialLabel, "Off")
   assert.equal(debugButton["aria-pressed"], "true")
   assert.equal(element("#logging-state").textContent, "On")
 })
