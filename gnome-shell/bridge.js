@@ -34,7 +34,7 @@ export class OmpBridgeClient {
     return parseBridgeState(contents)
   }
 
-  async send(state, envelope) {
+  async send(state, envelope, { requireSelected = false } = {}) {
     const httpSession = this.httpSession
     if (!httpSession) {
       throw new Error("OMP bridge client is closed.")
@@ -43,6 +43,7 @@ export class OmpBridgeClient {
     const message = Soup.Message.new("POST", `${state.endpoint}/context`)
     message.request_headers.append("Content-Type", "application/json")
     message.request_headers.append("Authorization", `Bearer ${state.token}`)
+    if (requireSelected) message.request_headers.append("X-OMP-Instance-ID", state.instanceId)
     const payload = new TextEncoder().encode(JSON.stringify(envelope))
     message.set_request_body_from_bytes("application/json", GLib.Bytes.new(payload))
     await httpSession.send_and_read_async(message, GLib.PRIORITY_DEFAULT, null)
@@ -76,5 +77,7 @@ function parseBridgeState(contents) {
   return {
     endpoint: `http://${HOST}:${port}`,
     token: state.token,
+    instanceId: state.instanceId,
+    claimedAt: state.claimedAt,
   }
 }

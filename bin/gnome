@@ -144,6 +144,7 @@ function packageGnomeExtension(outputDirectory) {
       "--extra-source=selection-limits.js",
       "--extra-source=selection-worker.js",
       "--extra-source=send-desktop-selection.js",
+      "--extra-source=tern.js",
       "--extra-source=../LICENSE",
       `--out-dir=${outputDirectory}`,
       "--force",
