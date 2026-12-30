@@ -20,7 +20,7 @@ function event() {
   }
 }
 
-async function startBackground({
+function createBackground({
   nativeResponse = { ok: true },
   nativeError,
   pageUrl = "https://github.com/org/repo/pull/42/files",
@@ -155,8 +155,6 @@ async function startBackground({
     Date,
   })
 
-  await events.messages.emit({ type: "toggle-debug" })
-
   return {
     messages,
     logs,
@@ -177,13 +175,19 @@ async function startBackground({
   }
 }
 
+async function startBackgroundWithDebug(options) {
+  const background = createBackground(options)
+  await background.events.messages.emit({ type: "toggle-debug" })
+  return background
+}
+
 // The command and menu listeners launch delivery without returning its promise.
 // All browser operations in this fixture settle through microtasks.
 const waitForDelivery = () => new Promise((resolve) => setImmediate(resolve))
 
 test("when the native host rejects delivery, Firefox tells the user that context was copied", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
   })
 
@@ -202,7 +206,7 @@ test("when the native host rejects delivery, Firefox tells the user that context
 
 test("when the bridge rejects delivery, Firefox records the reason in the debug log", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
   })
 
@@ -215,7 +219,7 @@ test("when the bridge rejects delivery, Firefox records the reason in the debug 
 
 test("when the Clipboard API is available after native delivery fails, Firefox copies the exact prompt with it", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
   })
 
@@ -229,7 +233,7 @@ test("when the Clipboard API is available after native delivery fails, Firefox c
 
 test("when the Clipboard API is unavailable after native delivery fails, Firefox copies the exact prompt with execCommand", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
     clipboardApi: false,
   })
@@ -244,7 +248,7 @@ test("when the Clipboard API is unavailable after native delivery fails, Firefox
 
 test("when native delivery and both clipboard methods fail, Firefox reports failure rather than success", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
     clipboardApi: false,
     clipboardExec: false,
@@ -272,7 +276,7 @@ test("when native delivery and both clipboard methods fail, Firefox reports fail
 
 test("when both clipboard methods fail, Firefox logs both failures before the terminal failure", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
     clipboardApi: false,
     clipboardExec: false,
@@ -294,7 +298,7 @@ test("when both clipboard methods fail, Firefox logs both failures before the te
 
 test("when the native host error contains private details, Firefox records it without the path or token", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     nativeError: new Error("Native host failed at /home/test/secret Authorization: Bearer abc123"),
   })
 
@@ -310,7 +314,7 @@ test("when the native host error contains private details, Firefox records it wi
 
 test("when native delivery succeeds, Firefox does not fall back", async () => {
   // Arrange
-  const background = await startBackground({ nativeResponse: { ok: true } })
+  const background = await startBackgroundWithDebug({ nativeResponse: { ok: true } })
 
   // Act
   await background.sendShortcut()
@@ -324,22 +328,32 @@ test("when native delivery succeeds, Firefox does not fall back", async () => {
   assert.equal(background.clipboardText, "")
 })
 
-test("when debug logging is on, Firefox reports an enabled state and shows the debug indicator", async () => {
+test("when debug logging is on, Firefox reports an enabled state to the popup", async () => {
   // Arrange
-  const { events, indicator } = await startBackground()
+  const { events } = await startBackgroundWithDebug()
 
   // Act
   const [state] = await events.messages.emit({ type: "get-debug-state" })
 
   // Assert
   assert.equal(state.enabled, true)
+})
+
+test("when the user enables debug logging, Firefox shows the debug icon and badge", async () => {
+  // Arrange
+  const { events, indicator } = createBackground()
+
+  // Act
+  await events.messages.emit({ type: "toggle-debug" })
+
+  // Assert
   assert.equal(indicator.icon[48], "icons/icon-debug-48.png")
   assert.equal(indicator.badgeText, "!")
 })
 
 test("when debug logging is toggled off, Firefox returns to the normal toolbar icon", async () => {
   // Arrange
-  const { events, indicator } = await startBackground()
+  const { events, indicator } = await startBackgroundWithDebug()
 
   // Act
   const [toggled] = await events.messages.emit({ type: "toggle-debug" })
@@ -351,7 +365,7 @@ test("when debug logging is toggled off, Firefox returns to the normal toolbar i
 
 test("when the user copies the debug log after turning logging off, the clipboard report includes source provenance", async () => {
   // Arrange
-  const background = await startBackground()
+  const background = await startBackgroundWithDebug()
   await background.sendShortcut()
   await background.events.messages.emit({ type: "toggle-debug" })
 
@@ -365,7 +379,7 @@ test("when the user copies the debug log after turning logging off, the clipboar
 
 test("when neither clipboard method can copy the debug log, Firefox reports that the log could not be copied", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     clipboardApi: false,
     clipboardExec: false,
   })
@@ -381,7 +395,7 @@ test("when neither clipboard method can copy the debug log, Firefox reports that
 
 test("when a web page already has capture content, Firefox sends context without injecting scripts", async () => {
   // Arrange
-  const background = await startBackground({ pageUrl: "https://example.com/article" })
+  const background = await startBackgroundWithDebug({ pageUrl: "https://example.com/article" })
 
   // Act
   await background.sendShortcut()
@@ -394,7 +408,7 @@ test("when a web page already has capture content, Firefox sends context without
 
 test("when a page lacks capture content and refuses injection, Firefox asks the user to reload", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     pageUrl: "https://example.com/article",
     contentReady: false,
     injectionAllowed: false,
@@ -413,7 +427,7 @@ test("when a page lacks capture content and refuses injection, Firefox asks the 
 
 test("when injection fails without a permissions API, the debug log records access and failure", async () => {
   // Arrange
-  const background = await startBackground({
+  const background = await startBackgroundWithDebug({
     pageUrl: "https://example.com/article",
     contentReady: false,
     injectionAllowed: false,
@@ -429,7 +443,7 @@ test("when injection fails without a permissions API, the debug log records acce
 
 test("when the context menu is used after the shortcut, Firefox next delivers the menu selection and page metadata", async () => {
   // Arrange
-  const background = await startBackground({ pageUrl: "https://example.com/article" })
+  const background = await startBackgroundWithDebug({ pageUrl: "https://example.com/article" })
   await background.sendShortcut()
 
   // Act
@@ -457,7 +471,7 @@ test("when the context menu is used after the shortcut, Firefox next delivers th
 
 test("when the user invokes the shortcut on a blocked page, Firefox reports the restriction without attempting capture", async () => {
   // Arrange
-  const background = await startBackground({ pageUrl: "about:blank" })
+  const background = await startBackgroundWithDebug({ pageUrl: "about:blank" })
 
   // Act
   await background.sendShortcut()

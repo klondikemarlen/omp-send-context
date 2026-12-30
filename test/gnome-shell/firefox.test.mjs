@@ -18,18 +18,6 @@ async function sendDesktopShortcut(action, application = { wmClass: "firefox" })
   return JSON.parse(stdout)
 }
 
-function assertSingleHandoff(desktopCalls) {
-  assert.deepEqual(
-    desktopCalls.map(({ method }) => method),
-    ["Prepare", "Commit"]
-  )
-  const [prepare, commit] = desktopCalls
-  assert.match(prepare.id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
-  assert.equal(commit.id, prepare.id)
-  assert.match(prepare.destination, /^:/)
-  assert.equal(commit.destination, prepare.destination)
-}
-
 describe(
   "GNOME Firefox shortcut on an isolated D-Bus session",
   // The suite starts a private bus per case and exercises a real 2.5 s commit timeout.
@@ -52,7 +40,13 @@ describe(
         )
 
         // Assert
-        assertSingleHandoff(desktopCalls)
+        const [{ id, destination }] = desktopCalls
+        assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+        assert.match(destination, /^:/)
+        assert.deepEqual(desktopCalls, [
+          { method: "Prepare", id, destination },
+          { method: "Commit", id, destination },
+        ])
         assert.deepEqual(notifications, [])
         assert.equal(clipboardReads, 0)
       })
@@ -253,7 +247,13 @@ describe(
       const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(desktopCalls)
+      const [{ id, destination }] = desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.deepEqual(notifications, [])
       assert.equal(clipboardReads, 0)
     })
@@ -266,7 +266,13 @@ describe(
       const { desktopCalls, notifications } = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(desktopCalls)
+      const [{ id, destination }] = desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.deepEqual(notifications, ["Firefox declined the handoff. No context was sent."])
     })
 
@@ -278,7 +284,13 @@ describe(
       const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(desktopCalls)
+      const [{ id, destination }] = desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.equal(notifications.length, 1)
       assert.match(notifications[0], /check OMP before trying again/i)
       assert.equal(clipboardReads, 0)
@@ -292,7 +304,13 @@ describe(
       const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(desktopCalls)
+      const [{ id, destination }] = desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.equal(notifications.length, 1)
       assert.match(notifications[0], /check OMP before trying again/i)
       assert.equal(clipboardReads, 0)
@@ -306,7 +324,13 @@ describe(
       const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(desktopCalls)
+      const [{ id, destination }] = desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.equal(notifications.length, 1)
       assert.match(notifications[0], /check OMP before trying again/i)
       assert.equal(clipboardReads, 0)
@@ -320,7 +344,13 @@ describe(
       const result = await sendDesktopShortcut(action)
 
       // Assert
-      assertSingleHandoff(result.desktopCalls)
+      const [{ id, destination }] = result.desktopCalls
+      assert.match(id, /^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/)
+      assert.match(destination, /^:/)
+      assert.deepEqual(result.desktopCalls, [
+        { method: "Prepare", id, destination },
+        { method: "Commit", id, destination },
+      ])
       assert.deepEqual(result.notifications, [])
       assert.equal(result.clipboardReads, 0)
     })

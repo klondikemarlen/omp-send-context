@@ -190,12 +190,14 @@ test("when the desktop host disconnects after reconnecting, the popup reports th
   })
   await settled()
   await element("#desktop-reconnect").click()
+  const connectedStatus = element("#desktop-status").textContent
 
   // Act
   disconnectHost()
   await settled()
 
   // Assert
+  assert.match(connectedStatus, /^Enabled\./)
   assert.match(element("#desktop-status").textContent, /Desktop connection unavailable/)
 })
 
@@ -207,6 +209,7 @@ test("when the user opts out after the desktop host disconnects, the popup shows
   await settled()
   disconnectHost()
   await settled()
+  const disconnectedStatus = element("#desktop-status").textContent
   const checkbox = element("#desktop-enabled")
 
   // Act
@@ -214,6 +217,7 @@ test("when the user opts out after the desktop host disconnects, the popup shows
   await checkbox.change()
 
   // Assert
+  assert.match(disconnectedStatus, /Desktop connection unavailable/)
   assert.equal(element("#desktop-status").textContent, "Off.")
   assert.equal(element("#desktop-reconnect").hidden, true)
 })

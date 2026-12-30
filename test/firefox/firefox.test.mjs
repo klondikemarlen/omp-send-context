@@ -29,13 +29,15 @@ const {
   normalizeSelectionText,
 } = context.ompSendContext
 
-// Arrange
-for (const [pageUrl, supported] of [
-  ["https://github.com/org/repo/pull/42/files", true],
-  ["https://github.com/org/repo/issues/42", false],
-  ["https://evil.example/github.com/org/repo/pull/42", false],
+for (const example of [
+  { pageUrl: "https://github.com/org/repo/pull/42/files", supported: true },
+  { pageUrl: "https://github.com/org/repo/issues/42", supported: false },
+  { pageUrl: "https://evil.example/github.com/org/repo/pull/42", supported: false },
 ]) {
-  test(`when checking ${pageUrl}, Firefox reports GitHub pull request support as ${supported}`, () => {
+  test(`when checking ${example.pageUrl}, Firefox reports GitHub pull request support as ${example.supported}`, () => {
+    // Arrange
+    const { pageUrl, supported } = example
+
     // Act
     const isPullRequest = isSupportedGithubUrl(pageUrl)
 
@@ -98,17 +100,19 @@ test("when Firefox loads the extension manifest, it schedules capture scripts on
   assert.deepEqual(scripts, expectedScripts)
 })
 
-// Arrange
-for (const [pageUrl, eligible] of [
-  ["https://example.com/article", true],
-  ["http://localhost:3000/", true],
-  ["https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/", false],
-  ["https://subdomain.addons.mozilla.org/", false],
-  ["https://support.mozilla.org/en-US/", false],
-  ["about:blank", false],
-  ["file:///tmp/example.html", false],
+for (const example of [
+  { pageUrl: "https://example.com/article", eligible: true },
+  { pageUrl: "http://localhost:3000/", eligible: true },
+  { pageUrl: "https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/", eligible: false },
+  { pageUrl: "https://subdomain.addons.mozilla.org/", eligible: false },
+  { pageUrl: "https://support.mozilla.org/en-US/", eligible: false },
+  { pageUrl: "about:blank", eligible: false },
+  { pageUrl: "file:///tmp/example.html", eligible: false },
 ]) {
-  test(`when checking ${pageUrl}, Firefox reports capture eligibility as ${eligible}`, () => {
+  test(`when checking ${example.pageUrl}, Firefox reports capture eligibility as ${example.eligible}`, () => {
+    // Arrange
+    const { pageUrl, eligible } = example
+
     // Act
     const allowsCapture = isEligiblePageUrl(pageUrl)
 
@@ -347,21 +351,21 @@ test("when GitHub exposes line anchors and a PR head SHA, Firefox renders the mo
   }))
   const document = {
     location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha")
-        ? [
-            {
-              getAttribute: (name) =>
-                name === "data-head-sha"
-                  ? "0123456789abcdef0123456789abcdef01234567"
-                  : name === "data-commit"
-                    ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                    : undefined,
+    querySelectorAll(selector) {
+      if (selector.includes("data-head-sha")) {
+        return [
+          {
+            getAttribute(name) {
+              if (name === "data-head-sha") return "0123456789abcdef0123456789abcdef01234567"
+              if (name === "data-commit") return "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              return undefined
             },
-          ]
-        : selector.includes("[data-line-anchor][data-line-number]")
-          ? rows
-          : [],
+          },
+        ]
+      }
+      if (selector.includes("[data-line-anchor][data-line-number]")) return rows
+      return []
+    },
   }
   const selection = {
     rangeCount: 1,
