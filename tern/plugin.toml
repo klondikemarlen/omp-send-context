@@ -1,0 +1,6 @@
+schema = 1
+id = "omp-send-context"
+name = "OMP Send Context"
+version = "0.1.0"
+description = "Connects Tern pane focus and selection to OMP Send Context on GNOME."
+window = "window.luau"

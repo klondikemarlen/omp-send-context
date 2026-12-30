@@ -71,11 +71,13 @@ export class TernWindow {
 
   async publishFocus() {
     const generation = ++this.generation
+    this.focusedPane = null
     const claimedAt = Date.now()
     const monotonicUs = GLib.get_monotonic_time()
     try {
       const [daemon, pane] = await this.call("Focused", "(ss)")
       if (!pane || !daemon || generation !== this.generation) return
+      this.focusedPane = { daemon, pane }
 
       // Only the latest foreground event may replace the runtime record. OMP never
       // treats an existing record as startup activity (see omp/tern-focus.js).
@@ -104,6 +106,9 @@ export class TernWindow {
   async sendSelection(bridge, application, isCurrent) {
     if (!this.owner) throw new Error("Enable the Send Context plugin in Tern.")
 
+    const source = this.focusedPane
+    if (!source) throw new Error("Focus a local Tern pane first.")
+
     const generation = this.generation
     const current = () => generation === this.generation && isCurrent()
     const state = await bridge.readState()
@@ -118,7 +123,10 @@ export class TernWindow {
     }
     if (!current()) return false
     const [daemon, pane, text, truncated] = selection
-    if (!daemon || !pane || !text.trim()) throw new Error("Select text in the focused Tern pane.")
+    if (daemon !== source.daemon || pane !== source.pane) {
+      throw new Error("Tern focus changed. Select the text again.")
+    }
+    if (!text.trim()) throw new Error("Select text in the focused Tern pane.")
 
     const envelope = createDesktopEnvelope({
       application,
