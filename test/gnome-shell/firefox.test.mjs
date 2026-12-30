@@ -30,18 +30,10 @@ function assertSingleHandoff(desktopCalls) {
   assert.equal(commit.destination, prepare.destination)
 }
 
-function assertSilentShortcut({ desktopCalls, notifications, clipboardReads }, methods) {
-  assert.deepEqual(
-    desktopCalls.map(({ method }) => method),
-    methods
-  )
-  assert.deepEqual(notifications, [])
-  assert.equal(clipboardReads, 0)
-}
-
 describe(
   "GNOME Firefox shortcut on an isolated D-Bus session",
-  { skip: !hasGjs, timeout: 5000 },
+  // The suite starts a private bus per case and exercises a real 2.5 s commit timeout.
+  { skip: !hasGjs, timeout: 15_000 },
   () => {
     for (const [name, application] of [
       ["Firefox", { wmClass: "firefox" }],
@@ -77,7 +69,11 @@ describe(
       const result = await sendDesktopShortcut("send", application)
 
       // Assert
-      assertSilentShortcut(result, [])
+      assert.deepEqual(result, {
+        desktopCalls: [],
+        notifications: [],
+        clipboardReads: 0,
+      })
     })
 
     for (const [condition, action, methods] of [
@@ -93,10 +89,18 @@ describe(
         const application = { wmClass: "firefox" }
 
         // Act
-        const result = await sendDesktopShortcut(action, application)
+        const { desktopCalls, notifications, clipboardReads } = await sendDesktopShortcut(
+          action,
+          application
+        )
 
         // Assert
-        assertSilentShortcut(result, methods)
+        assert.deepEqual(
+          desktopCalls.map(({ method }) => method),
+          methods
+        )
+        assert.deepEqual(notifications, [])
+        assert.equal(clipboardReads, 0)
       })
     }
 

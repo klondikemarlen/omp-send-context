@@ -5,14 +5,18 @@ import { readFile } from "node:fs/promises"
 import { isContextEnvelope } from "#root/omp/bridge-runtime.js"
 import { assertEnvelope } from "../../firefox/native-host/omp-send-context-host.mjs"
 
-const schema = JSON.parse(
-  await readFile(new URL("../../protocol/context-envelope.schema.json", import.meta.url), "utf8")
-)
 const fixture = JSON.parse(
   await readFile(new URL("../../protocol/context-envelope.example.json", import.meta.url), "utf8")
 )
 
-test("bridge and native host accept the shared context envelope fixture", () => {
+test("when the envelope schema is loaded, it declares the shared field contract", async () => {
+  // Arrange
+  const schemaFile = new URL("../../protocol/context-envelope.schema.json", import.meta.url)
+
+  // Act
+  const schema = JSON.parse(await readFile(schemaFile, "utf8"))
+
+  // Assert
   assert.equal(schema.type, "object")
   assert.deepEqual(schema.required, ["version", "source", "prompt"])
   assert.equal(schema.properties.version.const, 1)
@@ -21,18 +25,24 @@ test("bridge and native host accept the shared context envelope fixture", () => 
   assert.equal(schema.properties.metadata.type, "object")
   assert.equal(schema.properties.metadata.properties.url.type, "string")
   assert.equal(schema.properties.metadata.properties.title.type, "string")
-  assert.equal(isContextEnvelope(fixture), true)
-  assert.doesNotThrow(() => assertEnvelope(fixture))
 })
 
-test("bridge and native host accept a Ptyxis terminal envelope", () => {
-  const envelope = {
+test("when given a valid context envelope, the bridge and native host accept it", () => {
+  // Arrange
+  const ptyxisEnvelope = {
     ...fixture,
     source: "ptyxis",
     metadata: { application: "org.gnome.Ptyxis", title: "Terminal" },
   }
-  assert.equal(isContextEnvelope(envelope), true)
-  assert.doesNotThrow(() => assertEnvelope(envelope))
+
+  for (const envelope of [fixture, ptyxisEnvelope]) {
+    // Act
+    const accepted = isContextEnvelope(envelope)
+
+    // Assert
+    assert.equal(accepted, true)
+    assert.doesNotThrow(() => assertEnvelope(envelope))
+  }
 })
 
 test("when a generic GNOME envelope is sent, the bridge accepts the desktop source", () => {
@@ -54,7 +64,8 @@ test("when a generic GNOME envelope is sent, the bridge accepts the desktop sour
   assert.equal(accepted, true)
 })
 
-test("bridge and native host reject values outside the shared field contract", () => {
+test("when envelope fields are invalid, the bridge and native host reject them", () => {
+  // Arrange
   const invalidEnvelopes = [
     [{ ...fixture, version: 2 }, /version 1 context envelope/],
     [{ ...fixture, prompt: "" }, /version 1 context envelope/],
@@ -64,22 +75,38 @@ test("bridge and native host reject values outside the shared field contract", (
   ]
 
   for (const [envelope, error] of invalidEnvelopes) {
-    assert.equal(isContextEnvelope(envelope), false)
+    // Act
+    const accepted = isContextEnvelope(envelope)
+
+    // Assert
+    assert.equal(accepted, false)
     assert.throws(() => assertEnvelope(envelope), error)
   }
 })
 
-test("bridge and native host reject a source that is not in the shared contract", () => {
+test("when an envelope source is unknown, the bridge and native host reject it", () => {
+  // Arrange
   const envelope = { ...fixture, source: "invalid" }
-  assert.equal(isContextEnvelope(envelope), false)
+
+  // Act
+  const accepted = isContextEnvelope(envelope)
+
+  // Assert
+  assert.equal(accepted, false)
   assert.throws(() => assertEnvelope(envelope), /version 1 context envelope/)
 })
 
-test("bridge and native host reject array-shaped envelopes", () => {
+test("when an envelope is an array, the bridge and native host reject it", () => {
+  // Arrange
   const envelope = []
   envelope.version = 1
   envelope.source = "vscode"
   envelope.prompt = "context"
-  assert.equal(isContextEnvelope(envelope), false)
+
+  // Act
+  const accepted = isContextEnvelope(envelope)
+
+  // Assert
+  assert.equal(accepted, false)
   assert.throws(() => assertEnvelope(envelope), /context envelope/)
 })

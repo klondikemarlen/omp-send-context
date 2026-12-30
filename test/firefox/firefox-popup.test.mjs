@@ -5,7 +5,7 @@ import vm from "node:vm"
 
 const popupSource = await fs.readFile(new URL("../../firefox/popup.js", import.meta.url), "utf8")
 
-function openPopup({ shortcut = "", desktop = { supported: false } } = {}) {
+function openPopup({ shortcut = "", version = "1.8.7", desktop = { supported: false } } = {}) {
   const elements = new Map()
   let onMessage
   let debugEnabled = false
@@ -30,7 +30,7 @@ function openPopup({ shortcut = "", desktop = { supported: false } } = {}) {
     browser: {
       commands: { getAll: async () => [{ name: "send-context", shortcut }] },
       runtime: {
-        getManifest: () => ({ version: "1.8.7" }),
+        getManifest: () => ({ version }),
         onMessage: {
           addListener(listener) {
             onMessage = listener
@@ -68,68 +68,150 @@ function openPopup({ shortcut = "", desktop = { supported: false } } = {}) {
 
 const settled = () => new Promise((resolve) => setImmediate(resolve))
 
-test("when the user toggles debug logging, the popup updates its pressed state", async () => {
+test("when the user toggles debug logging on, the popup marks the button as pressed and shows On", async () => {
+  // Arrange
   const { element } = openPopup()
   await settled()
-
   const debugButton = element("#debug")
   assert.equal(debugButton["aria-pressed"], "false")
   assert.equal(element("#logging-state").textContent, "Off")
 
+  // Act
   await debugButton.click()
 
+  // Assert
   assert.equal(debugButton["aria-pressed"], "true")
   assert.equal(element("#logging-state").textContent, "On")
 })
 
 test("when the popup opens, it displays the installed add-on version", () => {
-  const { element } = openPopup()
+  // Arrange
+  const version = "1.8.7"
+
+  // Act
+  const { element } = openPopup({ version })
+
+  // Assert
   assert.equal(element("#version").textContent, "v1.8.7")
 })
 
-test("the popup displays Firefox's actual command binding, not the suggested default", async () => {
-  const { element } = openPopup({ shortcut: "Alt+Shift+Y" })
+test("when Firefox assigns a custom shortcut, the popup displays that binding", async () => {
+  // Arrange
+  const shortcut = "Alt+Shift+Y"
+
+  // Act
+  const { element } = openPopup({ shortcut })
   await settled()
 
+  // Assert
   assert.equal(element("#shortcut-key").textContent, "Alt+Shift+Y")
   assert.equal(element("#shortcut-key").hidden, false)
 })
 
-test("an unbound command is labelled unassigned and the Linux-only controls stay hidden", async () => {
-  const { element } = openPopup()
+test("when Firefox has no assigned shortcut, the popup shows instructions instead of a key", async () => {
+  // Arrange
+  const shortcut = ""
+
+  // Act
+  const { element } = openPopup({ shortcut })
   await settled()
 
+  // Assert
   assert.match(element("#shortcut-instruction").textContent, /No Firefox shortcut assigned/)
   assert.equal(element("#shortcut-key").hidden, true)
+})
+
+test("when desktop handoff is unsupported, the popup hides its controls", async () => {
+  // Arrange
+  const desktop = { supported: false }
+
+  // Act
+  const { element } = openPopup({ desktop })
+  await settled()
+
+  // Assert
   assert.equal(element("#desktop-handoff").hidden, true)
 })
 
-test("the Linux opt-in offers reconnect after host failure and updates when the host disconnects", async () => {
-  const { element, disconnectHost } = openPopup({
+test("when desktop handoff is supported but not enabled, the popup offers opt-in without reconnect", async () => {
+  // Arrange
+  const desktop = { supported: true, enabled: false, connected: false }
+
+  // Act
+  const { element } = openPopup({ desktop })
+  await settled()
+
+  // Assert
+  assert.equal(element("#desktop-handoff").hidden, false)
+  assert.equal(element("#desktop-enabled").checked, false)
+  assert.equal(element("#desktop-reconnect").hidden, true)
+})
+
+test("when the user opts in but the desktop host is unavailable, the popup offers help and reconnect", async () => {
+  // Arrange
+  const { element } = openPopup({
     desktop: { supported: true, enabled: false, connected: false },
   })
   await settled()
-
   const checkbox = element("#desktop-enabled")
-  const reconnect = element("#desktop-reconnect")
-  const status = element("#desktop-status")
-  assert.equal(element("#desktop-handoff").hidden, false)
-  assert.equal(checkbox.checked, false)
-  assert.equal(reconnect.hidden, true)
 
+  // Act
   checkbox.checked = true
   await checkbox.change()
-  assert.match(status.textContent, /Install or update the Firefox host/)
-  assert.equal(reconnect.hidden, false)
 
-  await reconnect.click()
-  assert.match(status.textContent, /^Enabled\./)
+  // Assert
+  assert.match(element("#desktop-status").textContent, /Install or update the Firefox host/)
+  assert.equal(element("#desktop-reconnect").hidden, false)
+})
+
+test("when the user reconnects after an unsuccessful desktop opt-in, the popup reports the enabled connection", async () => {
+  // Arrange
+  const { element } = openPopup({
+    desktop: { supported: true, enabled: false, connected: false },
+  })
+  await settled()
+  const checkbox = element("#desktop-enabled")
+  checkbox.checked = true
+  await checkbox.change()
+
+  // Act
+  await element("#desktop-reconnect").click()
+
+  // Assert
+  assert.match(element("#desktop-status").textContent, /^Enabled\./)
+})
+
+test("when the desktop host disconnects after reconnecting, the popup reports the lost connection", async () => {
+  // Arrange
+  const { element, disconnectHost } = openPopup({
+    desktop: { supported: true, enabled: true, connected: false },
+  })
+  await settled()
+  await element("#desktop-reconnect").click()
+
+  // Act
   disconnectHost()
   await settled()
-  assert.match(status.textContent, /Desktop connection unavailable/)
 
+  // Assert
+  assert.match(element("#desktop-status").textContent, /Desktop connection unavailable/)
+})
+
+test("when the user opts out after the desktop host disconnects, the popup shows Off and hides reconnect", async () => {
+  // Arrange
+  const { element, disconnectHost } = openPopup({
+    desktop: { supported: true, enabled: true, connected: true },
+  })
+  await settled()
+  disconnectHost()
+  await settled()
+  const checkbox = element("#desktop-enabled")
+
+  // Act
   checkbox.checked = false
   await checkbox.change()
-  assert.equal(status.textContent, "Off.")
-  assert.equal(reconnect.hidden, true)
+
+  // Assert
+  assert.equal(element("#desktop-status").textContent, "Off.")
+  assert.equal(element("#desktop-reconnect").hidden, true)
 })
