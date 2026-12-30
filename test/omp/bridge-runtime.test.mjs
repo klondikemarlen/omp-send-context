@@ -93,7 +93,8 @@ async function postContext(state, { instanceId, prompt = ENVELOPE.prompt } = {})
 test("when a bridge claims ownership, it publishes private discovery state", async () => {
   // Arrange
   const fixture = await createStateDirectory()
-  const runtime = createRuntime(fixture.stateFile, { defaultPort: await availablePort() })
+  const defaultPort = await availablePort()
+  const runtime = createRuntime(fixture.stateFile, { defaultPort })
 
   try {
     await runtime.start()
@@ -514,9 +515,10 @@ test("when the latest owner is dead, discovery selects the live survivor", async
     await survivor.start()
     await survivor.claim({ force: true })
     const survivorState = await resolveBridgeState(fixture.stateFile)
+    const deadPort = await availablePort()
     const deadState = {
-      endpoint: `http://127.0.0.1:${await availablePort()}`,
-      port: 1,
+      endpoint: `http://127.0.0.1:${deadPort}`,
+      port: deadPort,
       token: "dead-token",
       pid: 999999,
       instanceId: "dead-owner",

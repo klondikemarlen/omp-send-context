@@ -462,11 +462,16 @@ test("when the context menu is used after the shortcut, Firefox next delivers th
   await waitForDelivery()
 
   // Assert
-  assert.equal(background.delivered[1].prompt, "selected:menu selection")
-  assert.deepEqual(background.delivered[1].metadata, {
-    url: "https://example.com/article",
-    title: "Test web page",
-  })
+  assert.deepEqual(background.delivered, [
+    {
+      prompt: "selected:const value = 1",
+      metadata: { url: "https://example.com/article", title: "Test web page" },
+    },
+    {
+      prompt: "selected:menu selection",
+      metadata: { url: "https://example.com/article", title: "Test web page" },
+    },
+  ])
 })
 
 test("when the user invokes the shortcut on a blocked page, Firefox reports the restriction without attempting capture", async () => {

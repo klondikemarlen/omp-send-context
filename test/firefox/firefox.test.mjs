@@ -13,8 +13,58 @@ function legacyDiffDocument(pageUrl, rows) {
   return {
     location: { href: pageUrl },
     querySelectorAll(selector) {
-      return selector.includes(".blob-code.js-file-line") ? rows : []
+      if (selector.includes(".blob-code.js-file-line")) return rows
+      return []
     },
+  }
+}
+
+function anchoredDiffDocument(pageUrl, rows) {
+  return {
+    location: { href: pageUrl },
+    querySelectorAll(selector) {
+      if (selector.includes("[data-line-anchor][data-line-number]")) return rows
+      return []
+    },
+  }
+}
+
+function legacyLine({ file, line, change, anchor }) {
+  const cell = {
+    getAttribute(name) {
+      if (name === "data-line-number") return String(line)
+      if (name === "id") return anchor
+      return undefined
+    },
+  }
+  const tr = {
+    querySelector(selector) {
+      if (selector.includes(`.blob-num-${change}`)) return cell
+      return null
+    },
+  }
+  return {
+    classList: { contains: (name) => name === `blob-code-${change}` },
+    closest(selector) {
+      if (selector === "tr") return tr
+      if (selector === "[data-tagsearch-path]") return { getAttribute: () => file }
+      return null
+    },
+  }
+}
+
+function splitLineParents(file, leftCell, rightCell) {
+  const tr = {
+    querySelector(selector) {
+      if (selector.includes(":not(.js-blob-rnum)")) return leftCell
+      if (selector.includes(".blob-num.js-blob-rnum")) return rightCell
+      return null
+    },
+  }
+  return (selector) => {
+    if (selector === "tr") return tr
+    if (selector === "[data-tagsearch-path]") return { getAttribute: () => file }
+    return null
   }
 }
 
@@ -196,29 +246,14 @@ test("when Firefox reads the extension version, it matches the package version",
 
 test("when contiguous added GitHub lines are selected, Firefox includes their file, side, and range in the handoff", () => {
   // Arrange
-  const makeRow = (line, side) => {
-    const code = {
-      classList: {
-        contains: (name) => name === "blob-code-" + (side === "after" ? "addition" : "deletion"),
-      },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]" ? { getAttribute: () => "src/example.ts" } : tr,
-      selected: true,
-    }
-    const tr = {
-      querySelector: (selector) => ({
-        getAttribute: (name) =>
-          name === "data-line-number" && selector.includes("addition") ? String(line) : undefined,
-      }),
-    }
-    return code
-  }
-  const rows = [makeRow(124, "after"), makeRow(125, "after")]
+  const rows = [124, 125].map((line) =>
+    legacyLine({ file: "src/example.ts", line, change: "addition" })
+  )
   const pageUrl = "https://github.com/org/repo/pull/42/files"
   const document = legacyDiffDocument(pageUrl, rows)
   const selection = {
     rangeCount: 1,
-    getRangeAt: () => ({ intersectsNode: (node) => node.selected }),
+    getRangeAt: () => ({ intersectsNode: (node) => rows.includes(node) }),
   }
 
   // Act
@@ -245,29 +280,12 @@ test("when contiguous added GitHub lines are selected, Firefox includes their fi
 test("when the same GitHub line number is selected on either side, Firefox builds distinct original and modified permalinks", () => {
   // Arrange
   const pageUrl = "https://github.com/icefoganalytics/wrap/pull/490/changes"
-  const makeDocument = (side, line) => {
-    const cell = {
-      getAttribute: (name) =>
-        name === "data-line-number"
-          ? String(line)
-          : `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1${side === "after" ? "R" : "L"}${line}`,
-    }
-    const code = {
-      classList: {
-        contains: (name) => name === `blob-code-${side === "after" ? "addition" : "deletion"}`,
-      },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]"
-          ? { getAttribute: () => "web/src/components/dashboards/DashboardTitleRow.vue" }
-          : {
-              querySelector: (query) =>
-                query.includes(side === "after" ? "addition" : "deletion") ? cell : undefined,
-            },
-    }
-    return legacyDiffDocument(pageUrl, [code])
-  }
-  const afterDocument = makeDocument("after", 8)
-  const beforeDocument = makeDocument("before", 8)
+  const file = "web/src/components/dashboards/DashboardTitleRow.vue"
+  const anchor = "diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1"
+  const afterRow = legacyLine({ file, line: 8, change: "addition", anchor: `${anchor}R8` })
+  const beforeRow = legacyLine({ file, line: 8, change: "deletion", anchor: `${anchor}L8` })
+  const afterDocument = legacyDiffDocument(pageUrl, [afterRow])
+  const beforeDocument = legacyDiffDocument(pageUrl, [beforeRow])
   const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
 
   // Act
@@ -296,26 +314,15 @@ test("when the same GitHub line number is selected on either side, Firefox build
 
 test("when contiguous GitHub lines are selected on the modified side, Firefox links to their full range", () => {
   // Arrange
-  const lines = [8, 9]
-  const rows = lines.map((line) => {
-    const cell = {
-      getAttribute: (name) =>
-        name === "data-line-number"
-          ? String(line)
-          : `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R${line}`,
-    }
-    return {
-      classList: { contains: (name) => name === "blob-code-addition" },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]"
-          ? { getAttribute: () => "src/example.ts" }
-          : { querySelector: (query) => (query.includes("addition") ? cell : undefined) },
-    }
-  })
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: () => rows,
-  }
+  const rows = [8, 9].map((line) =>
+    legacyLine({
+      file: "src/example.ts",
+      line,
+      change: "addition",
+      anchor: `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R${line}`,
+    })
+  )
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", rows)
   const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
 
   // Act
@@ -422,18 +429,22 @@ for (const [scenario, view, menu, expected] of [
     const row = {
       getAttribute: (name) =>
         ({ "data-line-number": "8", "data-line-anchor": anchor, "data-diff-side": "right" })[name],
-      closest: (selector) =>
-        selector === "table" ? { getAttribute: () => "Diff for: example.js" } : null,
+      closest(selector) {
+        if (selector === "table") return { getAttribute: () => "Diff for: example.js" }
+        return null
+      },
     }
     const commits = [olderCommit, headCommit].map((sha) => ({ getAttribute: () => sha }))
     const document = {
       location: { href: pageUrl },
-      querySelector: (selector) =>
-        selector.includes("show_toc") && menu ? { getAttribute: () => menu } : null,
+      querySelector(selector) {
+        if (selector.includes("show_toc") && menu) return { getAttribute: () => menu }
+        return null
+      },
       querySelectorAll(selector) {
-        if (selector.includes("data-head-sha")) return []
+        if (selector.includes("[data-line-anchor][data-line-number]")) return [row]
         if (selector.includes("data-commit")) return commits
-        return [row]
+        return []
       },
     }
     const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
@@ -477,11 +488,10 @@ test("when both selection endpoints are on the original side, Firefox reports on
       querySelector: () => undefined,
     }))
   const leftCell = { getAttribute: () => "left" }
-  const document = {
-    location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = anchoredDiffDocument(
+    "https://github.com/icefoganalytics/wrap/pull/490/changes",
+    rows
+  )
   const selection = {
     rangeCount: 1,
     anchorNode: { parentElement: { closest: () => leftCell } },
@@ -534,28 +544,19 @@ test("when selected split diff rows carry left-side cell anchors, Firefox links 
       const row = {
         getAttribute: (name) => (name === "data-split-side" ? side : undefined),
         classList: { contains: () => false },
-        closest: (selector) =>
-          selector === "tr"
-            ? {
-                querySelector: (query) =>
-                  query.includes(":not")
-                    ? leftCell
-                    : query.includes("js-blob-rnum")
-                      ? rightCell
-                      : undefined,
-              }
-            : selector === "[data-tagsearch-path]"
-              ? { getAttribute: () => "web/src/components/dashboards/DashboardTitleRow.vue" }
-              : undefined,
+        closest: splitLineParents(
+          "web/src/components/dashboards/DashboardTitleRow.vue",
+          leftCell,
+          rightCell
+        ),
         querySelector: () => undefined,
       }
       return row
     })
-  const document = {
-    location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = legacyDiffDocument(
+    "https://github.com/icefoganalytics/wrap/pull/490/changes",
+    rows
+  )
   const leftCell = { getAttribute: () => "left" }
   const selection = {
     rangeCount: 1,
@@ -588,22 +589,15 @@ test("when the deleted half of a split row is selected, Firefox reports a remova
     return {
       getAttribute: (name) => (name === "data-split-side" ? side : undefined),
       classList: { contains: (name) => name === `blob-code-${change}` },
-      closest: (selector) =>
-        selector === "tr"
-          ? { querySelector: (query) => (query.includes(":not") ? leftCell : rightCell) }
-          : selector === "[data-tagsearch-path]"
-            ? { getAttribute: () => "src/example.ts" }
-            : undefined,
-      querySelector: (selector) =>
-        selector === ".deletion" || selector === ".addition" ? {} : undefined,
+      closest: splitLineParents("src/example.ts", leftCell, rightCell),
+      querySelector(selector) {
+        if (selector === ".deletion" || selector === ".addition") return {}
+        return null
+      },
     }
   }
   const rows = [makeRow("left", "deletion"), makeRow("right", "addition")]
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files?diff=split" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files?diff=split", rows)
   const leftCell = { getAttribute: () => "left" }
   const selection = {
     rangeCount: 1,
@@ -645,11 +639,7 @@ test("when the selection crosses from a deletion to an addition, Firefox reports
     querySelector: (selector) => (selector === `.${change}` ? {} : undefined),
   })
   const rows = [makeRow("left", "deletion"), makeRow("right", "addition")]
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = anchoredDiffDocument("https://github.com/org/repo/pull/42/files", rows)
   const leftCell = { getAttribute: () => "left" }
   const rightCell = { getAttribute: () => "right" }
   const selection = {
@@ -682,19 +672,7 @@ test("when the selection crosses from a deletion to an addition, Firefox reports
 
 test("when a deleted GitHub diff line is selected, Firefox reports its original line number", () => {
   // Arrange
-  const code = {
-    classList: { contains: (name) => name === "blob-code-deletion" },
-    getAttribute: () => null,
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/removed.ts" }
-        : {
-            querySelector: (query) => ({
-              getAttribute: (name) =>
-                name === "data-line-number" && query.includes("deletion") ? "42" : undefined,
-            }),
-          },
-  }
+  const code = legacyLine({ file: "src/removed.ts", line: 42, change: "deletion" })
   const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [code])
   const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
 
@@ -712,21 +690,16 @@ test("when a deleted GitHub diff line is selected, Firefox reports its original 
 
 test("when a legacy diff has a nested deletion marker but no split side, Firefox still identifies the original line as removed", () => {
   // Arrange
-  const cell = { getAttribute: (name) => (name === "data-line-number" ? "42" : undefined) }
   const code = {
+    ...legacyLine({ file: "src/removed.ts", line: 42, change: "deletion" }),
     classList: { contains: () => false },
     getAttribute: () => null,
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/removed.ts" }
-        : { querySelector: (query) => (query.includes("deletion") ? cell : undefined) },
-    querySelector: (selector) => (selector === ".deletion" ? {} : undefined),
+    querySelector(selector) {
+      if (selector === ".deletion") return {}
+      return null
+    },
   }
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : [code],
-  }
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [code])
   const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
 
   // Act
@@ -743,24 +716,10 @@ test("when a legacy diff has a nested deletion marker but no split side, Firefox
 
 test("when selected GitHub lines are not contiguous, Firefox keeps the file and change but omits the line range", () => {
   // Arrange
-  const makeRow = (line) => ({
-    classList: { contains: (name) => name === "blob-code-addition" },
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/example.ts" }
-        : {
-            querySelector: (query) => ({
-              getAttribute: (name) =>
-                name === "data-line-number" && query.includes("addition")
-                  ? String(line)
-                  : undefined,
-            }),
-          },
-  })
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: () => [makeRow(124), makeRow(126)],
-  }
+  const rows = [124, 126].map((line) =>
+    legacyLine({ file: "src/example.ts", line, change: "addition" })
+  )
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", rows)
   const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
 
   // Act
@@ -776,32 +735,26 @@ test("when selected GitHub lines are not contiguous, Firefox keeps the file and 
 
 test("when a GitHub selection spans two files, Firefox omits ambiguous diff location metadata", () => {
   // Arrange
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: () => [
-      {
-        classList: { contains: () => false },
-        closest: (selector) =>
-          selector === "[data-tagsearch-path]"
-            ? { getAttribute: () => "a.ts" }
-            : { querySelector: () => ({ getAttribute: () => "1" }) },
-      },
-      {
-        classList: { contains: () => false },
-        closest: (selector) =>
-          selector === "[data-tagsearch-path]"
-            ? { getAttribute: () => "b.ts" }
-            : { querySelector: () => ({ getAttribute: () => "2" }) },
-      },
-    ],
-  }
-  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+  const firstRow = legacyLine({ file: "a.ts", line: 1, change: "addition" })
+  const secondRow = legacyLine({ file: "b.ts", line: 2, change: "addition" })
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [
+    firstRow,
+    secondRow,
+  ])
+  const selectRows = (...rows) => ({
+    rangeCount: 1,
+    getRangeAt: () => ({ intersectsNode: (node) => rows.includes(node) }),
+  })
 
   // Act
-  const location = extractGithubDiffLocation(document, selection)
+  const first = extractGithubDiffLocation(document, selectRows(firstRow))
+  const second = extractGithubDiffLocation(document, selectRows(secondRow))
+  const combined = extractGithubDiffLocation(document, selectRows(firstRow, secondRow))
 
   // Assert
-  assert.equal(location, undefined)
+  assert.equal(first.file, "a.ts")
+  assert.equal(second.file, "b.ts")
+  assert.equal(combined, undefined)
 })
 
 test("when the content script receives a GitHub capture request, it returns the page URL, selected text, and diff metadata", async () => {
