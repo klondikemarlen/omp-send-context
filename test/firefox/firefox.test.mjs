@@ -9,11 +9,16 @@ const contentSource = await fs.readFile(new URL("content.js", firefoxDirectory),
 const manifest = JSON.parse(await fs.readFile(new URL("manifest.json", firefoxDirectory), "utf8"))
 const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10]
 
+// These fixture queries use simple comma-separated alternatives, not arbitrary CSS.
+function hasSelector(list, selector) {
+  return list.split(",").some((alternative) => alternative.trim() === selector)
+}
+
 function legacyDiffDocument(pageUrl, rows) {
   return {
     location: { href: pageUrl },
     querySelectorAll(selector) {
-      if (selector.includes(".blob-code.js-file-line")) return rows
+      if (hasSelector(selector, ".blob-code.js-file-line")) return rows
       return []
     },
   }
@@ -23,7 +28,7 @@ function anchoredDiffDocument(pageUrl, rows) {
   return {
     location: { href: pageUrl },
     querySelectorAll(selector) {
-      if (selector.includes("[data-line-anchor][data-line-number]")) return rows
+      if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return rows
       return []
     },
   }
@@ -39,7 +44,7 @@ function legacyLine({ file, line, change, anchor }) {
   }
   const tr = {
     querySelector(selector) {
-      if (selector.includes(`.blob-num-${change}`)) return cell
+      if (hasSelector(selector, `.blob-num-${change}[data-line-number]`)) return cell
       return null
     },
   }
@@ -56,8 +61,8 @@ function legacyLine({ file, line, change, anchor }) {
 function splitLineParents(file, leftCell, rightCell) {
   const tr = {
     querySelector(selector) {
-      if (selector.includes(":not(.js-blob-rnum)")) return leftCell
-      if (selector.includes(".blob-num.js-blob-rnum")) return rightCell
+      if (hasSelector(selector, ".blob-num:not(.js-blob-rnum)[data-line-number]")) return leftCell
+      if (hasSelector(selector, ".blob-num.js-blob-rnum[data-line-number]")) return rightCell
       return null
     },
   }
@@ -359,7 +364,7 @@ test("when GitHub exposes line anchors and a PR head SHA, Firefox renders the mo
   const document = {
     location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
     querySelectorAll(selector) {
-      if (selector.includes("data-head-sha")) {
+      if (hasSelector(selector, "[data-head-sha]")) {
         return [
           {
             getAttribute(name) {
@@ -370,7 +375,7 @@ test("when GitHub exposes line anchors and a PR head SHA, Firefox renders the mo
           },
         ]
       }
-      if (selector.includes("[data-line-anchor][data-line-number]")) return rows
+      if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return rows
       return []
     },
   }
@@ -434,16 +439,21 @@ for (const [scenario, view, menu, expected] of [
         return null
       },
     }
-    const commits = [olderCommit, headCommit].map((sha) => ({ getAttribute: () => sha }))
+    const commits = [olderCommit, headCommit].map((sha) => ({
+      getAttribute: (name) => (name === "data-commit" ? sha : null),
+    }))
     const document = {
       location: { href: pageUrl },
       querySelector(selector) {
-        if (selector.includes("show_toc") && menu) return { getAttribute: () => menu }
+        if (menu && hasSelector(selector, 'details-menu[src*="/show_toc?"]')) {
+          return { getAttribute: (name) => (name === "src" ? menu : null) }
+        }
         return null
       },
       querySelectorAll(selector) {
-        if (selector.includes("[data-line-anchor][data-line-number]")) return [row]
-        if (selector.includes("data-commit")) return commits
+        if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return [row]
+        if (hasSelector(selector, "[data-commit]") || hasSelector(selector, "a[data-commit]"))
+          return commits
         return []
       },
     }
