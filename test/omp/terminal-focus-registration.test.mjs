@@ -1,26 +1,31 @@
 import assert from "node:assert/strict"
-import {
+import filesystem, {
   chmod,
   mkdir,
   mkdtemp,
   readFile,
   readdir,
+  rename,
   rm,
   stat,
   symlink,
   watch,
   writeFile,
 } from "node:fs/promises"
+import { syncBuiltinESMExports } from "node:module"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { describe, test } from "node:test"
-import { setTimeout } from "node:timers/promises"
+import { setImmediate, setTimeout } from "node:timers/promises"
+
+import { resolveBridgeState } from "#root/omp/bridge-discovery.js"
 
 const FOCUS_IN = "\x1b[I"
 const FOCUS_OUT = "\x1b[O"
 const FOCUS_DIRECTORY = "omp-terminal-focus-v1"
+const TERN_FOCUS_FILE = "omp-tern-focus-v1.json"
 
-async function createHarness(t) {
+async function createHarness(t, terminalEnvironment = {}) {
   const root = await mkdtemp(join(tmpdir(), "omp-focus-registration-"))
   const home = join(root, "home")
   const runtime = join(root, "runtime")
@@ -39,12 +44,20 @@ async function createHarness(t) {
     XDG_RUNTIME_DIR: runtime,
     OMP_CONTEXT_BRIDGE_PORT: "0",
     TMPDIR: root,
+    TERN_PANE: undefined,
+    TERN_PANE_SOCKET: undefined,
+    TERN_DAEMON_SOCKET: undefined,
+    ...terminalEnvironment,
   }
   const originalEnvironment = {}
 
   for (const [name, value] of Object.entries(environment)) {
     originalEnvironment[name] = process.env[name]
-    process.env[name] = value
+    if (value === undefined) {
+      delete process.env[name]
+    } else {
+      process.env[name] = value
+    }
   }
 
   t.after(async () => {
@@ -139,6 +152,14 @@ async function createHarness(t) {
     runtime,
     register,
     readRecord,
+    readSelectedBridge() {
+      return resolveBridgeState(join(home, ".omp/agent/editor-context-bridge.json"))
+    },
+    async publishTernFocus(record) {
+      const temporaryPath = join(runtime, `${TERN_FOCUS_FILE}.tmp`)
+      await writeFile(temporaryPath, JSON.stringify(record), { mode: 0o600 })
+      await rename(temporaryPath, join(runtime, TERN_FOCUS_FILE))
+    },
     async listRecords() {
       try {
         const names = await readdir(directory)
@@ -177,6 +198,172 @@ async function waitFor(read, matches) {
 const linuxOnly = {
   skip: process.platform !== "linux",
 }
+
+function ternFocus(daemon, pane) {
+  return {
+    daemon,
+    pane,
+    claimedAt: Date.now(),
+    monotonicUs: Number(process.hrtime.bigint() / 1000n),
+  }
+}
+
+describe("GNOME foreground Tern focus", linuxOnly, () => {
+  test("when GNOME publishes focus for a different Tern pane, only that console takes over delivery", async (t) => {
+    // Arrange
+    const daemon = "/run/user/1000/tern-custom.sock"
+    const otherDaemon = "/run/user/1000/tern-other.sock"
+    const harness = await createHarness(t, {
+      TERN_PANE: "71",
+      TERN_PANE_SOCKET: daemon,
+      TERN_DAEMON_SOCKET: otherDaemon,
+    })
+    const first = harness.register()
+    const second = harness.register()
+    await first.emit("session_start")
+    const [firstRecord] = await waitFor(harness.listRecords, (names) => names.length === 1)
+    await first.manualClaim()
+    const initial = await harness.readSelectedBridge()
+    process.env.TERN_PANE = "72"
+    await second.emit("session_start")
+    const records = await waitFor(harness.listRecords, (names) => names.length === 2)
+    const secondRecord = records.find((name) => name !== firstRecord)
+    const wrongDaemon = ternFocus(otherDaemon, "71")
+
+    // Act
+    await harness.publishTernFocus(wrongDaemon)
+    await setTimeout(50)
+    const focused = ternFocus(daemon, "72")
+    await setTimeout(10)
+    await harness.publishTernFocus(focused)
+    const selected = await waitFor(
+      harness.readSelectedBridge,
+      (state) => state?.instanceId !== initial.instanceId && state?.claimedAt === focused.claimedAt
+    )
+    const focus = await waitFor(
+      () => harness.readRecord(secondRecord),
+      (record) => record?.sequence === 1
+    )
+
+    // Assert
+    assert.notEqual(selected.instanceId, initial.instanceId)
+    assert.equal(selected.claimedAt, focused.claimedAt)
+    assert.equal(focus.focusNs, (BigInt(focused.monotonicUs) * 1000n).toString())
+    assert.equal((await harness.readRecord(firstRecord)).sequence, 0)
+  })
+
+  test("when autofocus is disabled and restored, a publication from before restoration does not select the console", async (t) => {
+    // Arrange
+    const harness = await createHarness(t, { TERN_PANE: "71" })
+    const daemon = join(harness.runtime, "tern", "daemon.sock")
+    const terminal = harness.register()
+    const existingFocus = ternFocus(daemon, "71")
+    await harness.publishTernFocus(existingFocus)
+    await terminal.emit("session_start")
+    const [firstRecord] = await waitFor(harness.listRecords, (names) => names.length === 1)
+    const beforeOptOut = await harness.readRecord(firstRecord)
+
+    // Act
+    await harness.setAutofocus(false)
+    await waitFor(harness.listRecords, (names) => names.length === 0)
+    const disabledFocus = ternFocus(daemon, "71")
+    await harness.publishTernFocus(disabledFocus)
+    await harness.setAutofocus(true)
+    const [restoredRecord] = await waitFor(harness.listRecords, (names) => names.length === 1)
+    await harness.publishTernFocus(disabledFocus)
+    await setTimeout(50)
+    const beforeFreshFocus = await harness.readSelectedBridge()
+    const freshFocus = ternFocus(daemon, "71")
+    await harness.publishTernFocus(freshFocus)
+    const afterFreshFocus = await waitFor(
+      () => harness.readRecord(restoredRecord),
+      (record) => record?.focusNs === (BigInt(freshFocus.monotonicUs) * 1000n).toString()
+    )
+
+    // Assert
+    assert.equal(beforeOptOut.sequence, 0)
+    assert.equal(beforeFreshFocus.claimedAt, 0)
+    assert.equal(afterFreshFocus.sequence, 1)
+  })
+
+  test("when the OMP session changes during a Tern focus read, the queued event does not claim the replacement", async (t) => {
+    // Arrange
+    const daemon = "/run/user/1000/tern-custom.sock"
+    const harness = await createHarness(t, {
+      TERN_PANE: "71",
+      TERN_DAEMON_SOCKET: daemon,
+    })
+    const terminal = harness.register()
+    await terminal.emit("session_start")
+    const [firstRecord] = await waitFor(harness.listRecords, (names) => names.length === 1)
+    let isReadPaused = false
+    const resume = Promise.withResolvers()
+    const finished = Promise.withResolvers()
+    const realOpen = filesystem.open
+    const delayFocusRead = t.mock.method(filesystem, "open", async (path, ...options) => {
+      const file = await realOpen(path, ...options)
+      if (path === join(harness.runtime, TERN_FOCUS_FILE)) {
+        const close = file.close
+        file.close = async () => {
+          await close.call(file)
+          finished.resolve()
+        }
+        isReadPaused = true
+        await resume.promise
+      }
+      return file
+    })
+    syncBuiltinESMExports()
+
+    // Act
+    let replacementRecord
+    try {
+      await harness.publishTernFocus(ternFocus(daemon, "71"))
+      await waitFor(() => isReadPaused, Boolean)
+      await terminal.switchTo("replacement")
+      const replacementRecords = await waitFor(
+        harness.listRecords,
+        (names) => names.length === 1 && !names.includes(firstRecord)
+      )
+      replacementRecord = replacementRecords[0]
+    } finally {
+      delayFocusRead.mock.restore()
+      syncBuiltinESMExports()
+      resume.resolve()
+    }
+    await finished.promise
+    await setImmediate()
+    const currentFocus = ternFocus(daemon, "71")
+    await harness.publishTernFocus(currentFocus)
+    const registeredFocus = await waitFor(
+      () => harness.readRecord(replacementRecord),
+      (record) => record?.focusNs === (BigInt(currentFocus.monotonicUs) * 1000n).toString()
+    )
+
+    // Assert
+    assert.equal(registeredFocus.sequence, 1)
+  })
+
+  test("when no GNOME adapter publishes Tern focus, xterm focus still selects the console", async (t) => {
+    // Arrange
+    const harness = await createHarness(t, { TERN_PANE: "71" })
+    const terminal = harness.register()
+    await terminal.emit("session_start")
+    const [name] = await waitFor(harness.listRecords, (names) => names.length === 1)
+
+    // Act
+    terminal.dispatch(FOCUS_IN)
+    const focus = await waitFor(
+      () => harness.readRecord(name),
+      (record) => record?.sequence > 0
+    )
+    const selected = await waitFor(harness.readSelectedBridge, (state) => state?.claimedAt > 0)
+
+    // Assert
+    assert.equal(focus.sequence, 1)
+    assert.ok(selected.claimedAt > 0)
+  })
+})
 
 describe("private Linux terminal focus registration", linuxOnly, () => {
   test("when a live interactive session reports focus, only focus-in advances its private record", async (t) => {

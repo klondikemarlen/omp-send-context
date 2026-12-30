@@ -8,7 +8,20 @@ The companion reads global PRIMARY selection while a recognized Ptyxis window is
 
 This candidate was tested with OMP Send Context 2.11.0 loaded in OMP. Select text in LibreOffice Writer or GNOME Text Editor, keep the window focused, and press the configured shortcut once. On success the prompt contains a **GNOME desktop application** handoff. The companion does not use the clipboard for these applications. If accessibility cannot supply a stable selection, it sends nothing, shows no error banner, and records a diagnostic reason without the selected text or window title.
 
-The `blocked-applications` GSettings key contains exact desktop IDs (for example, `code.desktop`). Adding an application releases the shortcut there, even if its window is already focused. This list governs generic capture only; Firefox and Ptyxis retain their dedicated routes.
+The `blocked-applications` GSettings key contains exact desktop IDs (for example, `code.desktop`). Adding an application releases the shortcut there, even if its window is already focused. It also disables the companion’s Tern integration for `so.stencil.tern.desktop`. Firefox and Ptyxis retain their dedicated routes.
+
+## Use Tern on GNOME (candidate)
+
+This requires the matching checkout’s GNOME companion, **not** the published v14. In a separate test account, follow [candidate setup](/docs/qa-scenarios/gnome-shell.md#test-the-exact-candidate-zip) with OMP Send Context 2.13.0 and install the window plugin from that checkout:
+
+```bash
+tern plugin install "$PWD/tern"
+tern plugin list
+```
+
+Use local Linux Tern 1.0.7 windows with `gjs` on PATH. Start fresh OMP consoles with autofocus on. Focus the destination OMP tab or split, then switch to Firefox or your editor and send as usual. For terminal output, select text in a local Tern terminal and press the configured GNOME shortcut. Review the handoff in the last active OMP draft. Nothing is submitted.
+
+The plugin can also quote selections Tern exposes as agent text, not arbitrary interface text, file or diff blocks, or remote panes. An empty or unsupported selection never falls back to another pane or the clipboard. If a pane has no OMP receiver it does not become a destination. Without the plugin, ordinary terminal reporting still works but can miss tab returns; use `/ide` to select your console explicitly. Remove the window plugin with `tern plugin remove omp-send-context`.
 
 ## Architecture and runtime
 

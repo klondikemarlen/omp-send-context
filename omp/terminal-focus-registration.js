@@ -35,7 +35,8 @@ export function registerTerminalFocus(previousRetirement) {
   return {
     readMonotonicNs,
     recordFocus(observedAt = readMonotonicNs()) {
-      if (observedAt === undefined) return
+      // A delayed desktop notification must not outrank newer terminal focus.
+      if (observedAt === undefined || observedAt <= focusNs) return
 
       focusNs = observedAt
       sequence++

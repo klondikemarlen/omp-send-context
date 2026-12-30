@@ -9,6 +9,7 @@ import { classifyTerminalActivity } from "./terminal-activity.js"
 import { createTerminalFocusObserver } from "./terminal-focus.js"
 import { enableTerminalFocusReports } from "./terminal-focus-mode.js"
 import { registerTerminalFocus } from "./terminal-focus-registration.js"
+import { watchTernFocus } from "./tern-focus.js"
 import { createRoutingDiagnostics } from "./routing-diagnostics.js"
 import { describeDiagnosticsSetting, DIAGNOSTICS_ACTIONS } from "./run-diagnostics-settings.js"
 import { createConsoleDiagnosticsSettings } from "./create-console-diagnostics-settings.js"
@@ -32,6 +33,7 @@ export default function ompSendContextExtension(pi) {
   let observeRawFocus
   let focusReportSource
   let focusRegistration
+  let stopTernFocus
   let focusRetirement
   let focusSessionId
   let focusSettingsWatcher
@@ -120,7 +122,6 @@ export default function ompSendContextExtension(pi) {
         claimedAt: bridge?.claimedAt ?? 0,
       }
     }
-    pendingClaimedAt = 0
     stopFocusSettingsWatcher()
     diagnosticsSettings.stop()
     disableFocusClaiming()
@@ -318,6 +319,7 @@ export default function ompSendContextExtension(pi) {
 
     focusUnsubscribe = ctx.ui.onTerminalInput(handleFocusInput)
     focusRegistration ??= registerTerminalFocus(focusRetirement)
+    stopTernFocus ??= watchTernFocus(handleTernFocus, focusRegistration?.readMonotonicNs)
     routingDiagnostics?.record("input_guard")
     if (focusReportSource !== "host") {
       observeRawFocus ??= createTerminalFocusObserver(handleRawFocus)
@@ -370,6 +372,9 @@ export default function ompSendContextExtension(pi) {
 
   function resetFocusInput() {
     cancelForegroundCheck()
+    stopTernFocus?.()
+    stopTernFocus = undefined
+    pendingClaimedAt = 0
     focusSettingsGeneration += 1
     process.stdin.removeListener("data", handleStdin)
     observeRawFocus = undefined
@@ -399,14 +404,19 @@ export default function ompSendContextExtension(pi) {
     return activity.data.length > 0 ? { data: activity.data } : { consume: true }
   }
 
-  function recordFocus(focused, observedAt, focusNs) {
+  function handleTernFocus(observedAt, focusNs) {
+    recordFocus(true, observedAt, focusNs, { corroborated: true })
+  }
+
+  function recordFocus(focused, observedAt, focusNs, options) {
     routingDiagnostics?.observeInput(focused ? "focus-in" : "focus-out")
     cancelForegroundCheck()
     if (!focused) return
     focusRegistration?.recordFocus(focusNs)
 
-    if (!checkForeground) {
-      routingDiagnostics?.record("foreground_not_required")
+    if (options?.corroborated || !checkForeground) {
+      const outcome = options?.corroborated ? "foreground_confirmed" : "foreground_not_required"
+      routingDiagnostics?.record(outcome)
       selectOnActivity(observedAt)
       return
     }

@@ -10,6 +10,7 @@ import { createEnvelope } from "./context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "./firefox.js"
 import { SelectionCapture } from "./selection.js"
 import { sendDesktopSelection } from "./send-desktop-selection.js"
+import { TernWindow } from "./tern.js"
 
 const EXTENSION_NAME = "OMP Send Context"
 const DESKTOP_SHORTCUT = "desktop-shortcut"
@@ -77,6 +78,7 @@ class ShortcutSession {
 
   close() {
     this.closed = true
+    this.tern?.close()
     this.releaseShortcut?.()
     global.display.disconnectObject(this)
     Main.sessionMode.disconnectObject(this)
@@ -87,7 +89,15 @@ class ShortcutSession {
   }
 
   updateShortcutForFocus() {
-    if (!this.focusedRoute(global.display.focus_window)) {
+    const window = global.display.focus_window
+    const route = this.focusedRoute(window)
+    const ternWindow = route?.kind === "tern" ? window : null
+    if (this.tern?.window !== ternWindow) {
+      this.tern?.close()
+      this.tern = ternWindow ? new TernWindow(ternWindow) : null
+    }
+
+    if (!route) {
       this.releaseShortcut?.()
       return
     }
@@ -164,6 +174,12 @@ class ShortcutSession {
       })
     }
 
+    if (kind === "tern") {
+      const delivered = await this.tern.sendSelection(this.bridge, application, isCurrent)
+      if (delivered && isCurrent()) Main.notify(EXTENSION_NAME, "Context sent to OMP.")
+      return
+    }
+
     const delivered = await sendDesktopSelection({
       sourceWindow,
       application,
@@ -231,8 +247,13 @@ function resolveWindowRoute(window, settings) {
     return { kind: "ptyxis", application: trackedApplication }
   }
 
+  const blocked = settings.get_strv(BLOCKED_APPLICATIONS)
+  if (blocked.includes(trackedApplication)) return null
+  if (windowApplication === "so.stencil.tern" || trackedApplication === "so.stencil.tern.desktop") {
+    if (blocked.includes("so.stencil.tern.desktop") || window.get_pid() <= 0) return null
+    return { kind: "tern", application: "so.stencil.tern.desktop" }
+  }
   if (!trackedApplication?.endsWith(".desktop")) return null
-  if (settings.get_strv(BLOCKED_APPLICATIONS).includes(trackedApplication)) return null
 
   return { kind: "desktop", application: trackedApplication }
 }

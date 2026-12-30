@@ -90,6 +90,14 @@ The runtime ordering is evidenced in OMP 18.11.1's [session preparation](https:/
 
 On OMP 18.11.1, [`/reload-plugins`](https://github.com/can1357/oh-my-pi/blob/v18.11.1/packages/coding-agent/src/slash-commands/builtin-marketplace.ts) refreshes plugin resources and MCP state but does not replace loaded extension modules. Its success notification is not evidence of new runtime code, even in the console where it was invoked. For runtime-release QA, start a fresh OMP process and reload/restart the client before concluding that the installed artifact is exercised. See the [release workflow](../workflows/release.md).
 
+### Tern on GNOME
+
+The [candidate integration](/gnome-shell/README.md#use-tern-on-gnome-candidate) supplements terminal reports, which Tern 1.0.7 can omit when returning to an open tab. A pane change is not proof of desktop focus. Shell watches only the foreground Tern process while unlocked. Its window plugin runs a GJS helper that accepts requests from the session bus owner of `org.gnome.Shell`. A pane change signals no content; Shell asks for the local pane on activation and on changes.
+
+Shell replaces `$XDG_RUNTIME_DIR/omp-tern-focus-v1.json` with the daemon socket, pane ID and observation times. Only a live, autofocus-enabled OMP registration matching both identifiers acts on a new publication. Reopening a session does not replay the file. This is same-user routing metadata, not a credential or a queue. A daemon command to focus a pane does not count until the foreground window observes it.
+
+Only the shortcut requests text. The plugin names the focused pane explicitly rather than searching for any selection. Shell checks the returned identity against the original pane and sends one `gnome` envelope with the chosen bridge instance ID. A receiver change rejects that send; it never retries another console.
+
 ### Local terminal focus discovery
 
 Send Context 2.10.0 publishes focus-only metadata for interactive Linux registrations with autofocus enabled. Local consumers such as OMP Tab Tether can use it independently of context delivery and diagnostics. The record is not a bridge claim: keyboard activity, paste, `/ide`, focus-out, and idle time do not advance it. The existing input path chooses either the OMP host or the raw stdin observer, so the same focus report is not counted twice.

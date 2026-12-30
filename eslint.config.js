@@ -58,7 +58,7 @@ export default [
     },
   },
   {
-    files: ["gnome-shell/*.js", "test/gnome-shell/*.js"],
+    files: ["gnome-shell/*.js", "test/gnome-shell/*.js", "tern/*.js"],
     languageOptions: {
       globals: {
         ARGV: "readonly",

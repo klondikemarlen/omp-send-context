@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- With the Tern window plugin and GNOME companion candidate, switch OMP tabs before sending from Firefox or an editor, or use the desktop shortcut to quote a selection from the focused Tern pane. The published GNOME v14 does not include this integration.
 - Contributor installs no longer pull in SQL formatting tools. The existing `npm run format` and `npm run check-format` commands are unchanged.
 - The GNOME candidate can send focused desktop selections through accessibility while keeping Firefox, Ptyxis and editor shortcuts on their existing paths. An unavailable generic selection no longer interrupts the desktop with a failure banner.
 - Run local OMP development and the headless GNOME activation check in disposable profiles without replacing the working plugin or sharing its desktop session.

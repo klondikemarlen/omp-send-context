@@ -5,6 +5,7 @@ import { createEnvelope } from "../../gnome-shell/context.js"
 import { handoffFirefoxContext, isFirefoxApplication } from "../../gnome-shell/firefox.js"
 import { SelectionCapture } from "../../gnome-shell/selection.js"
 import { sendDesktopSelection } from "../../gnome-shell/send-desktop-selection.js"
+import { TernWindow } from "../../gnome-shell/tern.js"
 import { startFirefoxService } from "./firefox-service.js"
 import { createSignals } from "./signals.js"
 
@@ -27,6 +28,7 @@ const createExtension = Function(
   "isFirefoxApplication",
   "SelectionCapture",
   "sendDesktopSelection",
+  "TernWindow",
   `${extensionSource
     .replace(/^import .*$/gm, "")
     .replace("export default class", "class")}\nreturn OmpSendContextExtension`
@@ -127,7 +129,8 @@ const ExtensionClass = createExtension(
   handoffFirefoxContext,
   isFirefoxApplication,
   SelectionCapture,
-  sendDesktopSelection
+  sendDesktopSelection,
+  TernWindow
 )
 const extension = new ExtensionClass()
 extension.enable()

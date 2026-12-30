@@ -86,6 +86,13 @@ With a harmless, non-sensitive selection freshly made in a focused Ptyxis window
 5. With the candidate companion and host 1.7.7, switch tabs in the same focused Firefox window after preparation but before the browser receives the commit. Require a not-delivered notice and no insertion. Use a controlled pause in an isolated test to exercise that timing rather than relying on a fast manual tab switch.
 6. Separately, withhold the browser's commit reply after it receives the commit. Require the check-OMP warning, not a definite refusal. Repeat the confirmed-refusal case with the candidate companion and host 1.7.6, and with the previous Firefox-capable companion and host 1.7.7; both mixed-version pairs must keep the uncertainty warning. Confirm no automatic retry in each case. Record the host version and which component versions were paired.
 
+### Tern candidate in the same desktop session
+
+1. Follow [Tern setup](/gnome-shell/README.md#use-tern-on-gnome-candidate). Open two native OMP splits and a `tern plain omp` tab. Focus each in turn, including a return to an open tab, without typing `/ide`. Switch to Firefox or Devin Desktop and send distinct selections. Expand each paste in OMP: require exactly one rich handoff in the intended draft and no submission.
+2. With another window active, change the background Tern pane without activating its window. Send again. The previous foreground destination must still receive it. Activate that Tern window without typing and check the newly visible OMP pane now receives the next selection.
+3. Select a harmless line of local terminal output. Press the desktop shortcut once and inspect the handoff in the selected OMP draft. Clear the selection, leave an unrelated selection in a different pane, and press again. Expect no new paste. Repeat with an unsupported file block and with no active receiver. Change pane during a pending capture; no text should go to another pane.
+4. Repeat the Ptyxis check and [Escape and session cancellation checks](/docs/qa-scenarios/omp-focus.md#escape-and-input-framing). Record Tern and OMP versions, display mode and the exact companion ZIP hash. Distinguish virtual keyboard tests from test-account desktop acceptance.
+
 ## Update continuity
 
 In a disposable desktop session, start with the previous public version **active**, an open OMP prompt, and a working shortcut. Use the project update command without disabling or uninstalling the extension. Verify the same Shell and OMP processes stay alive and one press still inserts exactly one unsubmitted handoff. At the next normal login, distinguish the replacement by its behavior or installed bytes, not just the enabled setting.
