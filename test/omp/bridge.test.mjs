@@ -312,12 +312,22 @@ test("when a project masks profile opt-in, the console reports off without recor
 test("when a live project override turns diagnostics off, the console stops recording", async () => {
   await withBridge(
     0,
-    async ({ handlers, homeDirectory }) => {
+    async ({ handlers, homeDirectory, stateFile }) => {
       // Arrange
-      const context = { hasUI: true, cwd: homeDirectory, ui: {} }
+      const pasted = []
+      const context = {
+        hasUI: true,
+        cwd: homeDirectory,
+        ui: {
+          pasteToEditor(prompt) {
+            pasted.push(prompt)
+          },
+        },
+      }
       const logsDirectory = path.join(homeDirectory, ".omp", "agent", "send-context-diagnostics")
       const projectSettings = path.join(homeDirectory, ".omp", "plugin-overrides.json")
       await handlers.get("session_start")({}, context)
+      const state = JSON.parse(await fs.readFile(stateFile, "utf8"))
       const [file] = await fs.readdir(logsDirectory)
       const logPath = path.join(logsDirectory, file)
 
@@ -330,12 +340,17 @@ test("when a live project override turns diagnostics off, the console stops reco
           },
         })
       )
-
-      // Assert
       await waitFor(
         async () => (await fs.readFile(logPath, "utf8")).includes('"event":"disabled"'),
         2_500
       )
+      await postContext(state, { prompt: "after override" })
+      await handlers.get("session_shutdown")({}, context)
+
+      // Assert
+      assert.equal(pasted.join("").trimEnd(), "after override")
+      const log = await fs.readFile(logPath, "utf8")
+      assert.doesNotMatch(log, /"event":"delivery"/)
     },
     {
       pluginSettings: { claimIdeContextOnFocus: false, diagnostics: true },

@@ -3,24 +3,76 @@ import assert from "node:assert/strict"
 import fs from "node:fs/promises"
 import vm from "node:vm"
 
-const contextSource = await fs.readFile(
-  new URL("../../firefox/context.js", import.meta.url),
-  "utf8"
-)
-const backgroundSource = await fs.readFile(
-  new URL("../../firefox/background.js", import.meta.url),
-  "utf8"
-)
-const contentSource = await fs.readFile(
-  new URL("../../firefox/content.js", import.meta.url),
-  "utf8"
-)
-const manifest = JSON.parse(
-  await fs.readFile(new URL("../../firefox/manifest.json", import.meta.url), "utf8")
-)
-const firefoxPackage = JSON.parse(
-  await fs.readFile(new URL("../../firefox/package.json", import.meta.url), "utf8")
-)
+const firefoxDirectory = new URL("../../firefox/", import.meta.url)
+const contextSource = await fs.readFile(new URL("context.js", firefoxDirectory), "utf8")
+const contentSource = await fs.readFile(new URL("content.js", firefoxDirectory), "utf8")
+const manifest = JSON.parse(await fs.readFile(new URL("manifest.json", firefoxDirectory), "utf8"))
+const pngSignature = [137, 80, 78, 71, 13, 10, 26, 10]
+
+// These fixture queries use simple comma-separated alternatives, not arbitrary CSS.
+function hasSelector(list, selector) {
+  return list.split(",").some((alternative) => alternative.trim() === selector)
+}
+
+function legacyDiffDocument(pageUrl, rows) {
+  return {
+    location: { href: pageUrl },
+    querySelectorAll(selector) {
+      if (hasSelector(selector, ".blob-code.js-file-line")) return rows
+      return []
+    },
+  }
+}
+
+function anchoredDiffDocument(pageUrl, rows) {
+  return {
+    location: { href: pageUrl },
+    querySelectorAll(selector) {
+      if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return rows
+      return []
+    },
+  }
+}
+
+function legacyLine({ file, line, change, anchor }) {
+  const cell = {
+    getAttribute(name) {
+      if (name === "data-line-number") return String(line)
+      if (name === "id") return anchor
+      return undefined
+    },
+  }
+  const tr = {
+    querySelector(selector) {
+      if (hasSelector(selector, `.blob-num-${change}[data-line-number]`)) return cell
+      return null
+    },
+  }
+  return {
+    classList: { contains: (name) => name === `blob-code-${change}` },
+    closest(selector) {
+      if (selector === "tr") return tr
+      if (selector === "[data-tagsearch-path]") return { getAttribute: () => file }
+      return null
+    },
+  }
+}
+
+function splitLineParents(file, leftCell, rightCell) {
+  const tr = {
+    querySelector(selector) {
+      if (hasSelector(selector, ".blob-num:not(.js-blob-rnum)[data-line-number]")) return leftCell
+      if (hasSelector(selector, ".blob-num.js-blob-rnum[data-line-number]")) return rightCell
+      return null
+    },
+  }
+  return (selector) => {
+    if (selector === "tr") return tr
+    if (selector === "[data-tagsearch-path]") return { getAttribute: () => file }
+    return null
+  }
+}
+
 const context = { URL }
 vm.runInNewContext(contextSource, context)
 const {
@@ -32,102 +84,192 @@ const {
   normalizeSelectionText,
 } = context.ompSendContext
 
-test("Firefox client recognizes GitHub pull-request pages", () => {
-  assert.equal(isSupportedGithubUrl("https://github.com/org/repo/pull/42/files"), true)
-  assert.equal(isSupportedGithubUrl("https://github.com/org/repo/issues/42"), false)
-  assert.equal(isSupportedGithubUrl("https://evil.example/github.com/org/repo/pull/42"), false)
+for (const example of [
+  { pageUrl: "https://github.com/org/repo/pull/42/files", supported: true },
+  { pageUrl: "https://github.com/org/repo/issues/42", supported: false },
+  { pageUrl: "https://evil.example/github.com/org/repo/pull/42", supported: false },
+]) {
+  test(`when checking ${example.pageUrl}, Firefox reports GitHub pull request support as ${example.supported}`, () => {
+    // Arrange
+    const { pageUrl, supported } = example
+
+    // Act
+    const isPullRequest = isSupportedGithubUrl(pageUrl)
+
+    // Assert
+    assert.equal(isPullRequest, supported)
+  })
+}
+
+test("when blank lines alternate with nonblank selection lines, Firefox collapses those blank lines", () => {
+  // Arrange
+  const selection = "one\n\n two\n\nthree"
+
+  // Act
+  const normalized = normalizeSelectionText(selection)
+
+  // Assert
+  assert.equal(normalized, "one\n two\nthree")
 })
 
-test("Firefox collapses alternating blank selection lines", () => {
-  assert.equal(normalizeSelectionText("one\n\n two\n\nthree"), "one\n two\nthree")
-  assert.equal(normalizeSelectionText("one\n\ntwo\nthree"), "one\n\ntwo\nthree")
+test("when a selection contains an isolated blank line, Firefox preserves it", () => {
+  // Arrange
+  const selection = "one\n\ntwo\nthree"
+
+  // Act
+  const normalized = normalizeSelectionText(selection)
+
+  // Assert
+  assert.equal(normalized, "one\n\ntwo\nthree")
 })
 
-test("Firefox manifest requests HTTP(S) access without local-file access", () => {
-  assert.equal(manifest.permissions.includes("http://*/*"), true)
-  assert.equal(manifest.permissions.includes("https://*/*"), true)
-  assert.equal(manifest.permissions.includes("<all_urls>"), false)
-  assert.equal(manifest.permissions.includes("activeTab"), false)
-  assert.equal(manifest.permissions.includes("storage"), false)
-  assert.deepEqual(manifest.content_scripts, [
+test("when Firefox loads the extension manifest, host access is limited to HTTP and HTTPS", () => {
+  // Arrange
+  const { permissions } = manifest
+
+  // Act
+  const hostPermissions = permissions.filter(
+    (permission) => permission.includes("://") || permission === "<all_urls>"
+  )
+
+  // Assert
+  assert.deepEqual(hostPermissions.sort(), ["http://*/*", "https://*/*"])
+  assert.equal(permissions.includes("activeTab"), false)
+  assert.equal(permissions.includes("storage"), false)
+})
+
+test("when Firefox loads the extension manifest, it schedules capture scripts on HTTP and HTTPS pages", () => {
+  // Arrange
+  const expectedScripts = [
     {
       matches: ["http://*/*", "https://*/*"],
       js: ["context.js", "content.js"],
       run_at: "document_idle",
     },
-  ])
-  assert.match(backgroundSource, /capture:host-access:/)
-  assert.match(backgroundSource, /capture:inject-failed:/)
+  ]
+
+  // Act
+  const scripts = manifest.content_scripts
+
+  // Assert
+  assert.deepEqual(scripts, expectedScripts)
 })
 
-test("Firefox client recognizes eligible web pages", () => {
-  assert.equal(isEligiblePageUrl("https://example.com/article"), true)
-  assert.equal(isEligiblePageUrl("http://localhost:3000/"), true)
-  assert.equal(
-    isEligiblePageUrl("https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/"),
-    false
-  )
-  assert.equal(isEligiblePageUrl("https://subdomain.addons.mozilla.org/"), false)
-  assert.equal(isEligiblePageUrl("https://support.mozilla.org/en-US/"), false)
-  assert.equal(isEligiblePageUrl("about:blank"), false)
-  assert.equal(isEligiblePageUrl("file:///tmp/example.html"), false)
+for (const example of [
+  { pageUrl: "https://example.com/article", eligible: true },
+  { pageUrl: "http://localhost:3000/", eligible: true },
+  { pageUrl: "https://addons.mozilla.org/en-CA/firefox/addon/omp-send-context/", eligible: false },
+  { pageUrl: "https://subdomain.addons.mozilla.org/", eligible: false },
+  { pageUrl: "https://support.mozilla.org/en-US/", eligible: false },
+  { pageUrl: "about:blank", eligible: false },
+  { pageUrl: "file:///tmp/example.html", eligible: false },
+]) {
+  test(`when checking ${example.pageUrl}, Firefox reports capture eligibility as ${example.eligible}`, () => {
+    // Arrange
+    const { pageUrl, eligible } = example
+
+    // Act
+    const allowsCapture = isEligiblePageUrl(pageUrl)
+
+    // Assert
+    assert.equal(allowsCapture, eligible)
+  })
+}
+
+test("when Firefox reads the manifest compatibility metadata, it declares no Android minimum version", () => {
+  // Arrange
+  const { browser_specific_settings: settings } = manifest
+
+  // Act
+  const geckoCompatibility = settings.gecko
+
+  // Assert
+  assert.equal(geckoCompatibility.strict_min_version_android, undefined)
 })
 
-test("Firefox manifest declares branded icons and supported desktop metadata", async () => {
-  assert.equal(manifest.browser_specific_settings.gecko.strict_min_version_android, undefined)
-  assert.deepEqual(manifest.icons, {
+test("when Firefox reads the manifest icons, the toolbar and extension use the same branded icons", () => {
+  // Arrange
+  const expectedIcons = {
     48: "icons/icon-48.png",
     96: "icons/icon-96.png",
     128: "icons/icon-128.png",
-  })
-  assert.deepEqual(manifest.browser_action.default_icon, manifest.icons)
-  assert.equal(manifest.browser_action.default_popup, "popup.html")
-  for (const iconSize of ["48", "96", "128"]) {
-    const bytes = await fs.readFile(
-      new URL(`../../firefox/icons/icon-debug-${iconSize}.png`, import.meta.url)
-    )
-    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
   }
-  assert.equal(firefoxPackage.version, manifest.version)
-  for (const iconPath of Object.values(manifest.icons)) {
-    const bytes = await fs.readFile(new URL(`../../firefox/${iconPath}`, import.meta.url))
-    assert.deepEqual([...bytes.subarray(0, 8)], [137, 80, 78, 71, 13, 10, 26, 10])
-  }
+
+  // Act
+  const toolbarIcons = manifest.browser_action.default_icon
+
+  // Assert
+  assert.deepEqual(manifest.icons, expectedIcons)
+  assert.deepEqual(toolbarIcons, expectedIcons)
 })
 
-test("Firefox extracts GitHub diff file, side, and contiguous lines", () => {
-  const makeRow = (line, side) => {
-    const code = {
-      classList: {
-        contains: (name) => name === "blob-code-" + (side === "after" ? "addition" : "deletion"),
-      },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]" ? { getAttribute: () => "src/example.ts" } : tr,
-      selected: true,
-    }
-    const tr = {
-      querySelector: (selector) => ({
-        getAttribute: (name) =>
-          name === "data-line-number" && selector.includes("addition") ? String(line) : undefined,
-      }),
-    }
-    return code
-  }
-  const rows = [makeRow(124, "after"), makeRow(125, "after")]
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: (selector) => {
-        if (selector.includes("data-head-sha") || selector.includes("data-commit")) return []
-        assert.equal(selector, ".blob-code.js-file-line, [data-line-anchor][data-line-number]")
-        return rows
-      },
-    },
-    {
-      rangeCount: 1,
-      getRangeAt: () => ({ intersectsNode: (node) => node.selected }),
-    }
+test("when Firefox reads the toolbar action, the manifest points it at the extension popup", () => {
+  // Arrange
+  const toolbarAction = manifest.browser_action
+
+  // Act
+  const popup = toolbarAction.default_popup
+
+  // Assert
+  assert.equal(popup, "popup.html")
+})
+
+for (const iconSize of ["48", "96", "128"]) {
+  test(`when Firefox reads the ${iconSize}px debug icon, the file has a PNG signature`, async () => {
+    // Arrange
+    const iconPath = new URL(`icons/icon-debug-${iconSize}.png`, firefoxDirectory)
+
+    // Act
+    const bytes = await fs.readFile(iconPath)
+
+    // Assert
+    assert.deepEqual([...bytes.subarray(0, 8)], pngSignature)
+  })
+
+  test(`when Firefox reads the declared ${iconSize}px extension icon, the file has a PNG signature`, async () => {
+    // Arrange
+    const iconPath = new URL(manifest.icons[iconSize], firefoxDirectory)
+
+    // Act
+    const bytes = await fs.readFile(iconPath)
+
+    // Assert
+    assert.deepEqual([...bytes.subarray(0, 8)], pngSignature)
+  })
+}
+
+test("when Firefox reads the extension version, it matches the package version", async () => {
+  // Arrange
+  const packagePath = new URL("package.json", firefoxDirectory)
+
+  // Act
+  const firefoxPackage = JSON.parse(await fs.readFile(packagePath, "utf8"))
+
+  // Assert
+  assert.equal(firefoxPackage.version, manifest.version)
+})
+
+test("when contiguous added GitHub lines are selected, Firefox includes their file, side, and range in the handoff", () => {
+  // Arrange
+  const rows = [124, 125].map((line) =>
+    legacyLine({ file: "src/example.ts", line, change: "addition" })
   )
+  const pageUrl = "https://github.com/org/repo/pull/42/files"
+  const document = legacyDiffDocument(pageUrl, rows)
+  const selection = {
+    rangeCount: 1,
+    getRangeAt: () => ({ intersectsNode: (node) => rows.includes(node) }),
+  }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+  const { prompt } = createEnvelope({
+    selectionText: "const value = 1",
+    pageUrl,
+    diffLocation: location,
+  })
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/example.ts",
     version: "modified",
@@ -135,49 +277,32 @@ test("Firefox extracts GitHub diff file, side, and contiguous lines", () => {
     lines: "124-125",
   })
   assert.match(
-    createEnvelope({
-      selectionText: "const value = 1",
-      pageUrl: "https://github.com/org/repo/pull/42/files",
-      diffLocation: location,
-    }).prompt,
+    prompt,
     /- File: src\/example\.ts\n\n- Version: modified\n\n- Change: added\n\n- Lines: 124-125 in the modified file/
   )
 })
 
-test("Firefox builds exact GitHub diff permalinks for both sides", () => {
-  const makeLocation = (side, line) => {
-    const cell = {
-      getAttribute: (name) =>
-        name === "data-line-number"
-          ? String(line)
-          : `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1${side === "after" ? "R" : "L"}${line}`,
-    }
-    const code = {
-      classList: {
-        contains: (name) => name === `blob-code-${side === "after" ? "addition" : "deletion"}`,
-      },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]"
-          ? { getAttribute: () => "web/src/components/dashboards/DashboardTitleRow.vue" }
-          : {
-              querySelector: (query) =>
-                query.includes(side === "after" ? "addition" : "deletion") ? cell : undefined,
-            },
-    }
-    return extractGithubDiffLocation(
-      {
-        location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-        querySelectorAll: (selector) => {
-          if (selector.includes("data-head-sha") || selector.includes("data-commit")) return []
-          assert.equal(selector, ".blob-code.js-file-line, [data-line-anchor][data-line-number]")
-          return [code]
-        },
-      },
-      { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
-    )
-  }
-  const after = makeLocation("after", 8)
-  const before = makeLocation("before", 8)
+test("when the same GitHub line number is selected on either side, Firefox builds distinct original and modified permalinks", () => {
+  // Arrange
+  const pageUrl = "https://github.com/icefoganalytics/wrap/pull/490/changes"
+  const file = "web/src/components/dashboards/DashboardTitleRow.vue"
+  const anchor = "diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1"
+  const afterRow = legacyLine({ file, line: 8, change: "addition", anchor: `${anchor}R8` })
+  const beforeRow = legacyLine({ file, line: 8, change: "deletion", anchor: `${anchor}L8` })
+  const afterDocument = legacyDiffDocument(pageUrl, [afterRow])
+  const beforeDocument = legacyDiffDocument(pageUrl, [beforeRow])
+  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+  // Act
+  const after = extractGithubDiffLocation(afterDocument, selection)
+  const before = extractGithubDiffLocation(beforeDocument, selection)
+  const { prompt } = createEnvelope({
+    selectionText: "selected after code",
+    pageUrl,
+    diffLocation: after,
+  })
+
+  // Assert
   assert.equal(
     after.permalink,
     "https://github.com/icefoganalytics/wrap/pull/490/changes#diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R8"
@@ -187,46 +312,36 @@ test("Firefox builds exact GitHub diff permalinks for both sides", () => {
     "https://github.com/icefoganalytics/wrap/pull/490/changes#diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1L8"
   )
   assert.match(
-    createEnvelope({
-      selectionText: "selected after code",
-      pageUrl: "https://github.com/icefoganalytics/wrap/pull/490/changes",
-      diffLocation: after,
-    }).prompt,
+    prompt,
     /- Location: https:\/\/github\.com\/icefoganalytics\/wrap\/pull\/490\/changes#diff-.*R8/
   )
 })
 
-test("Firefox builds a GitHub diff range permalink for contiguous same-side selections", () => {
-  const lines = [8, 9]
-  const rows = lines.map((line) => {
-    const cell = {
-      getAttribute: (name) =>
-        name === "data-line-number"
-          ? String(line)
-          : `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R${line}`,
-    }
-    return {
-      classList: { contains: (name) => name === "blob-code-addition" },
-      closest: (selector) =>
-        selector === "[data-tagsearch-path]"
-          ? { getAttribute: () => "src/example.ts" }
-          : { querySelector: (query) => (query.includes("addition") ? cell : undefined) },
-    }
-  })
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: () => rows,
-    },
-    { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+test("when contiguous GitHub lines are selected on the modified side, Firefox links to their full range", () => {
+  // Arrange
+  const rows = [8, 9].map((line) =>
+    legacyLine({
+      file: "src/example.ts",
+      line,
+      change: "addition",
+      anchor: `diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R${line}`,
+    })
   )
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", rows)
+  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.equal(
     location.permalink,
     "https://github.com/org/repo/pull/42/files#diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1R8-R9"
   )
 })
 
-test("Firefox extracts human-readable metadata from the current GitHub diff DOM", () => {
+test("when GitHub exposes line anchors and a PR head SHA, Firefox renders the modified range and head commit", () => {
+  // Arrange
   const rows = [8, 9].map((line) => ({
     classList: { contains: () => false },
     getAttribute: (name) =>
@@ -248,24 +363,37 @@ test("Firefox extracts human-readable metadata from the current GitHub diff DOM"
   }))
   const document = {
     location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha")
-        ? [
-            {
-              getAttribute: (name) =>
-                name === "data-head-sha"
-                  ? "0123456789abcdef0123456789abcdef01234567"
-                  : name === "data-commit"
-                    ? "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-                    : undefined,
+    querySelectorAll(selector) {
+      if (hasSelector(selector, "[data-head-sha]")) {
+        return [
+          {
+            getAttribute(name) {
+              if (name === "data-head-sha") return "0123456789abcdef0123456789abcdef01234567"
+              if (name === "data-commit") return "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+              return undefined
             },
-          ]
-        : rows,
+          },
+        ]
+      }
+      if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return rows
+      return []
+    },
   }
-  const location = extractGithubDiffLocation(document, {
+  const selection = {
     rangeCount: 1,
     getRangeAt: () => ({ intersectsNode: () => true }),
+  }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+  const prompt = formatPrompt({
+    selectionText: "selected code",
+    url: location.permalink,
+    title: "WRAPX-270",
+    diffLocation: location,
   })
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "web/src/components/dashboards/DashboardTitleRow.vue",
     version: "modified",
@@ -276,12 +404,7 @@ test("Firefox extracts human-readable metadata from the current GitHub diff DOM"
     headCommit: "0123456789abcdef0123456789abcdef01234567",
   })
   assert.match(
-    formatPrompt({
-      selectionText: "selected code",
-      url: location.permalink,
-      title: "WRAPX-270",
-      diffLocation: location,
-    }),
+    prompt,
     /- File: web\/src\/components\/dashboards\/DashboardTitleRow\.vue\n\n- Version: modified\n\n- Change: context\n\n- Lines: 8-9 in the modified file\n\n- Head commit: 0123456789abcdef0123456789abcdef01234567/
   )
 })
@@ -311,18 +434,27 @@ for (const [scenario, view, menu, expected] of [
     const row = {
       getAttribute: (name) =>
         ({ "data-line-number": "8", "data-line-anchor": anchor, "data-diff-side": "right" })[name],
-      closest: (selector) =>
-        selector === "table" ? { getAttribute: () => "Diff for: example.js" } : null,
+      closest(selector) {
+        if (selector === "table") return { getAttribute: () => "Diff for: example.js" }
+        return null
+      },
     }
-    const commits = [olderCommit, headCommit].map((sha) => ({ getAttribute: () => sha }))
+    const commits = [olderCommit, headCommit].map((sha) => ({
+      getAttribute: (name) => (name === "data-commit" ? sha : null),
+    }))
     const document = {
       location: { href: pageUrl },
-      querySelector: (selector) =>
-        selector.includes("show_toc") && menu ? { getAttribute: () => menu } : null,
+      querySelector(selector) {
+        if (menu && hasSelector(selector, 'details-menu[src*="/show_toc?"]')) {
+          return { getAttribute: (name) => (name === "src" ? menu : null) }
+        }
+        return null
+      },
       querySelectorAll(selector) {
-        if (selector.includes("data-head-sha")) return []
-        if (selector.includes("data-commit")) return commits
-        return [row]
+        if (hasSelector(selector, "[data-line-anchor][data-line-number]")) return [row]
+        if (hasSelector(selector, "[data-commit]") || hasSelector(selector, "a[data-commit]"))
+          return commits
+        return []
       },
     }
     const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
@@ -341,7 +473,8 @@ for (const [scenario, view, menu, expected] of [
   })
 }
 
-test("Firefox keeps an original-only selection on the original side", () => {
+test("when both selection endpoints are on the original side, Firefox reports only the original lines", () => {
+  // Arrange
   const rows = [8, 9, 10, 11, 12, 13, 14, 15, 16]
     .map((line) => ["left", line])
     .concat([8, 9, 10, 11, 12, 13, 14, 15].map((line) => ["right", line]))
@@ -365,18 +498,27 @@ test("Firefox keeps an original-only selection on the original side", () => {
       querySelector: () => undefined,
     }))
   const leftCell = { getAttribute: () => "left" }
-  const document = {
-    location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = anchoredDiffDocument(
+    "https://github.com/icefoganalytics/wrap/pull/490/changes",
+    rows
+  )
   const selection = {
     rangeCount: 1,
     anchorNode: { parentElement: { closest: () => leftCell } },
     focusNode: { parentElement: { closest: () => leftCell } },
     getRangeAt: () => ({ intersectsNode: () => true }),
   }
+
+  // Act
   const location = extractGithubDiffLocation(document, selection)
+  const prompt = formatPrompt({
+    selectionText: "original code",
+    url: location.permalink,
+    title: "WRAPX-270",
+    diffLocation: location,
+  })
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "web/src/components/dashboards/DashboardTitleRow.vue",
     version: "original",
@@ -386,17 +528,13 @@ test("Firefox keeps an original-only selection on the original side", () => {
       "https://github.com/icefoganalytics/wrap/pull/490/changes#diff-c4ff09aa6de01afd7b040b9c957c2c1de47a029f70e3bade00120be8caa8daf1L8-L16",
   })
   assert.match(
-    formatPrompt({
-      selectionText: "original code",
-      url: location.permalink,
-      title: "WRAPX-270",
-      diffLocation: location,
-    }),
+    prompt,
     /- Version: original\n\n- Change: context\n\n- Lines: 8-16 in the original file/
   )
 })
 
-test("Firefox extracts original-side metadata from GitHub split diff cells", () => {
+test("when selected split diff rows carry left-side cell anchors, Firefox links to the original range", () => {
+  // Arrange
   const rows = [8, 9, 10, 11, 12, 13, 14, 15, 16]
     .map((line) => ["left", line])
     .concat([8, 9, 10, 11, 12, 13, 14, 15].map((line) => ["right", line]))
@@ -416,35 +554,31 @@ test("Firefox extracts original-side metadata from GitHub split diff cells", () 
       const row = {
         getAttribute: (name) => (name === "data-split-side" ? side : undefined),
         classList: { contains: () => false },
-        closest: (selector) =>
-          selector === "tr"
-            ? {
-                querySelector: (query) =>
-                  query.includes(":not")
-                    ? leftCell
-                    : query.includes("js-blob-rnum")
-                      ? rightCell
-                      : undefined,
-              }
-            : selector === "[data-tagsearch-path]"
-              ? { getAttribute: () => "web/src/components/dashboards/DashboardTitleRow.vue" }
-              : undefined,
+        closest: splitLineParents(
+          "web/src/components/dashboards/DashboardTitleRow.vue",
+          leftCell,
+          rightCell
+        ),
         querySelector: () => undefined,
       }
       return row
     })
-  const document = {
-    location: { href: "https://github.com/icefoganalytics/wrap/pull/490/changes" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = legacyDiffDocument(
+    "https://github.com/icefoganalytics/wrap/pull/490/changes",
+    rows
+  )
   const leftCell = { getAttribute: () => "left" }
-  const location = extractGithubDiffLocation(document, {
+  const selection = {
     rangeCount: 1,
     anchorNode: { parentElement: { closest: () => leftCell } },
     focusNode: { parentElement: { closest: () => leftCell } },
     getRangeAt: () => ({ intersectsNode: () => true }),
-  })
+  }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "web/src/components/dashboards/DashboardTitleRow.vue",
     version: "original",
@@ -455,7 +589,8 @@ test("Firefox extracts original-side metadata from GitHub split diff cells", () 
   })
 })
 
-test("Firefox classifies a split row from the selected side", () => {
+test("when the deleted half of a split row is selected, Firefox reports a removal on the original side", () => {
+  // Arrange
   const makeRow = (side, change) => {
     const leftCell = { getAttribute: (name) => (name === "data-line-number" ? "8" : "diff-fileL8") }
     const rightCell = {
@@ -464,29 +599,27 @@ test("Firefox classifies a split row from the selected side", () => {
     return {
       getAttribute: (name) => (name === "data-split-side" ? side : undefined),
       classList: { contains: (name) => name === `blob-code-${change}` },
-      closest: (selector) =>
-        selector === "tr"
-          ? { querySelector: (query) => (query.includes(":not") ? leftCell : rightCell) }
-          : selector === "[data-tagsearch-path]"
-            ? { getAttribute: () => "src/example.ts" }
-            : undefined,
-      querySelector: (selector) =>
-        selector === ".deletion" || selector === ".addition" ? {} : undefined,
+      closest: splitLineParents("src/example.ts", leftCell, rightCell),
+      querySelector(selector) {
+        if (selector === ".deletion" || selector === ".addition") return {}
+        return null
+      },
     }
   }
   const rows = [makeRow("left", "deletion"), makeRow("right", "addition")]
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files?diff=split" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files?diff=split", rows)
   const leftCell = { getAttribute: () => "left" }
-  const location = extractGithubDiffLocation(document, {
+  const selection = {
     rangeCount: 1,
     anchorNode: { parentElement: { closest: () => leftCell } },
     focusNode: { parentElement: { closest: () => leftCell } },
     getRangeAt: () => ({ intersectsNode: () => true }),
-  })
+  }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/example.ts",
     version: "original",
@@ -496,7 +629,8 @@ test("Firefox classifies a split row from the selected side", () => {
   })
 })
 
-test("Firefox reports mixed original and modified selections explicitly", () => {
+test("when the selection crosses from a deletion to an addition, Firefox reports both sides as a mixed change", () => {
+  // Arrange
   const makeRow = (side, change) => ({
     classList: { contains: () => false },
     getAttribute: (name) =>
@@ -515,19 +649,25 @@ test("Firefox reports mixed original and modified selections explicitly", () => 
     querySelector: (selector) => (selector === `.${change}` ? {} : undefined),
   })
   const rows = [makeRow("left", "deletion"), makeRow("right", "addition")]
-  const document = {
-    location: { href: "https://github.com/org/repo/pull/42/files" },
-    querySelectorAll: (selector) =>
-      selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : rows,
-  }
+  const document = anchoredDiffDocument("https://github.com/org/repo/pull/42/files", rows)
   const leftCell = { getAttribute: () => "left" }
   const rightCell = { getAttribute: () => "right" }
-  const location = extractGithubDiffLocation(document, {
+  const selection = {
     rangeCount: 1,
     anchorNode: { parentElement: { closest: () => leftCell } },
     focusNode: { parentElement: { closest: () => rightCell } },
     getRangeAt: () => ({ intersectsNode: () => true }),
+  }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+  const prompt = formatPrompt({
+    selectionText: "old and new code",
+    url: document.location.href,
+    diffLocation: location,
   })
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/example.ts",
     version: "original and modified",
@@ -535,40 +675,21 @@ test("Firefox reports mixed original and modified selections explicitly", () => 
     lines: "original 8; modified 8",
   })
   assert.match(
-    formatPrompt({
-      selectionText: "old and new code",
-      url: "https://github.com/org/repo/pull/42/files",
-      diffLocation: location,
-    }),
+    prompt,
     /- Version: original and modified\n\n- Change: mixed\n\n- Lines: original file 8; modified file 8/
   )
 })
 
-test("Firefox extracts deleted GitHub diff lines as before-side context", () => {
-  const code = {
-    classList: { contains: (name) => name === "blob-code-deletion" },
-    getAttribute: () => null,
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/removed.ts" }
-        : {
-            querySelector: (query) => ({
-              getAttribute: (name) =>
-                name === "data-line-number" && query.includes("deletion") ? "42" : undefined,
-            }),
-          },
-  }
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: (selector) => {
-        if (selector.includes("data-head-sha") || selector.includes("data-commit")) return []
-        assert.equal(selector, ".blob-code.js-file-line, [data-line-anchor][data-line-number]")
-        return [code]
-      },
-    },
-    { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
-  )
+test("when a deleted GitHub diff line is selected, Firefox reports its original line number", () => {
+  // Arrange
+  const code = legacyLine({ file: "src/removed.ts", line: 42, change: "deletion" })
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [code])
+  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/removed.ts",
     version: "original",
@@ -577,25 +698,24 @@ test("Firefox extracts deleted GitHub diff lines as before-side context", () => 
   })
 })
 
-test("Firefox preserves legacy nested markers without a split side", () => {
-  const cell = { getAttribute: (name) => (name === "data-line-number" ? "42" : undefined) }
+test("when a legacy diff has a nested deletion marker but no split side, Firefox still identifies the original line as removed", () => {
+  // Arrange
   const code = {
+    ...legacyLine({ file: "src/removed.ts", line: 42, change: "deletion" }),
     classList: { contains: () => false },
     getAttribute: () => null,
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/removed.ts" }
-        : { querySelector: (query) => (query.includes("deletion") ? cell : undefined) },
-    querySelector: (selector) => (selector === ".deletion" ? {} : undefined),
-  }
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: (selector) =>
-        selector.includes("data-head-sha") || selector.includes("data-commit") ? [] : [code],
+    querySelector(selector) {
+      if (selector === ".deletion") return {}
+      return null
     },
-    { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
-  )
+  }
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [code])
+  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/removed.ts",
     version: "original",
@@ -604,28 +724,18 @@ test("Firefox preserves legacy nested markers without a split side", () => {
   })
 })
 
-test("Firefox omits non-contiguous GitHub line ranges", () => {
-  const makeRow = (line) => ({
-    classList: { contains: (name) => name === "blob-code-addition" },
-    closest: (selector) =>
-      selector === "[data-tagsearch-path]"
-        ? { getAttribute: () => "src/example.ts" }
-        : {
-            querySelector: (query) => ({
-              getAttribute: (name) =>
-                name === "data-line-number" && query.includes("addition")
-                  ? String(line)
-                  : undefined,
-            }),
-          },
-  })
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: () => [makeRow(124), makeRow(126)],
-    },
-    { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+test("when selected GitHub lines are not contiguous, Firefox keeps the file and change but omits the line range", () => {
+  // Arrange
+  const rows = [124, 126].map((line) =>
+    legacyLine({ file: "src/example.ts", line, change: "addition" })
   )
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", rows)
+  const selection = { rangeCount: 1, getRangeAt: () => ({ intersectsNode: () => true }) }
+
+  // Act
+  const location = extractGithubDiffLocation(document, selection)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(location)), {
     file: "src/example.ts",
     version: "modified",
@@ -633,36 +743,32 @@ test("Firefox omits non-contiguous GitHub line ranges", () => {
   })
 })
 
-test("Firefox omits ambiguous cross-file GitHub diff locations", () => {
-  const location = extractGithubDiffLocation(
-    {
-      location: { href: "https://github.com/org/repo/pull/42/files" },
-      querySelectorAll: () => [
-        {
-          classList: { contains: () => false },
-          closest: (selector) =>
-            selector === "[data-tagsearch-path]"
-              ? { getAttribute: () => "a.ts" }
-              : { querySelector: () => ({ getAttribute: () => "1" }) },
-        },
-        {
-          classList: { contains: () => false },
-          closest: (selector) =>
-            selector === "[data-tagsearch-path]"
-              ? { getAttribute: () => "b.ts" }
-              : { querySelector: () => ({ getAttribute: () => "2" }) },
-        },
-      ],
-    },
-    {
-      rangeCount: 1,
-      getRangeAt: () => ({ intersectsNode: () => true }),
-    }
-  )
-  assert.equal(location, undefined)
+test("when a GitHub selection spans two files, Firefox omits ambiguous diff location metadata", () => {
+  // Arrange
+  const firstRow = legacyLine({ file: "a.ts", line: 1, change: "addition" })
+  const secondRow = legacyLine({ file: "b.ts", line: 2, change: "addition" })
+  const document = legacyDiffDocument("https://github.com/org/repo/pull/42/files", [
+    firstRow,
+    secondRow,
+  ])
+  const selectRows = (...rows) => ({
+    rangeCount: 1,
+    getRangeAt: () => ({ intersectsNode: (node) => rows.includes(node) }),
+  })
+
+  // Act
+  const first = extractGithubDiffLocation(document, selectRows(firstRow))
+  const second = extractGithubDiffLocation(document, selectRows(secondRow))
+  const combined = extractGithubDiffLocation(document, selectRows(firstRow, secondRow))
+
+  // Assert
+  assert.equal(first.file, "a.ts")
+  assert.equal(second.file, "b.ts")
+  assert.equal(combined, undefined)
 })
 
-test("Firefox content capture returns diff location metadata", async () => {
+test("when the content script receives a GitHub capture request, it returns the page URL, selected text, and diff metadata", async () => {
+  // Arrange
   let listener
   const selection = {
     anchorNode: null,
@@ -694,7 +800,11 @@ test("Firefox content capture returns diff location metadata", async () => {
     },
     document: { title: "Test pull request" },
   })
+
+  // Act
   const capture = await listener({ type: "capture-context" })
+
+  // Assert
   assert.equal(capture.pageUrl, "https://github.com/org/repo/pull/42/files")
   assert.equal(capture.selectionText, "const value = 1")
   assert.deepEqual(capture.diffLocation, {
@@ -705,14 +815,19 @@ test("Firefox content capture returns diff location metadata", async () => {
   })
 })
 
-test("Firefox client creates a protocol v1 envelope with permalink metadata", () => {
-  const envelope = createEnvelope({
+test("when a GitHub diff permalink is supplied, Firefox uses it in the protocol v1 handoff", () => {
+  // Arrange
+  const capture = {
     selectionText: "return db.transaction(async () => {})",
     linkUrl: "https://github.com/org/repo/pull/42/files#diff-abcR53",
     pageUrl: "https://github.com/org/repo/pull/42/files",
     title: "Add transactions",
-  })
+  }
 
+  // Act
+  const envelope = createEnvelope(capture)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(envelope)), {
     version: 1,
     source: "firefox",
@@ -725,14 +840,19 @@ test("Firefox client creates a protocol v1 envelope with permalink metadata", ()
   })
 })
 
-test("Firefox client creates a generic web-page envelope with page metadata", () => {
-  const envelope = createEnvelope({
+test("when a generic web selection includes another link, Firefox uses the selected page in the protocol v1 handoff", () => {
+  // Arrange
+  const capture = {
     selectionText: "const value = 1",
     linkUrl: "https://example.com/other",
     pageUrl: "https://example.com/article",
     title: "An article",
-  })
+  }
 
+  // Act
+  const envelope = createEnvelope(capture)
+
+  // Assert
   assert.deepEqual(JSON.parse(JSON.stringify(envelope)), {
     version: 1,
     source: "firefox",
@@ -745,50 +865,69 @@ test("Firefox client creates a generic web-page envelope with page metadata", ()
   })
 })
 
-test("Firefox client lengthens fences and falls back to the page URL", () => {
+test("when the selection contains a triple-backtick code fence, Firefox wraps it in a longer fence", () => {
+  // Arrange
   const selection = "```js\nconst value = 1\n```"
+  const url = "https://github.com/org/repo/pull/42"
+
+  // Act
+  const prompt = formatPrompt({ selectionText: selection, url })
+
+  // Assert
   assert.equal(
-    formatPrompt({
-      selectionText: selection,
-      url: "https://github.com/org/repo/pull/42",
-    }),
+    prompt,
     "# OMP Agent Handoff\n\n## GitHub\n\n- Location: https://github.com/org/repo/pull/42\n\n## Selected text\n\n````\n```js\nconst value = 1\n```\n````\n\n"
   )
+})
 
-  test("Firefox prompt leaves follow-up text outside the selection fence", () => {
-    const prompt = formatPrompt({
-      selectionText: "selected text",
-      url: "https://example.com/article",
-      github: false,
-    })
+test("when follow-up text is appended to the Firefox prompt, it stays outside the selection fence", () => {
+  // Arrange
+  const selectionText = "selected text"
+  const url = "https://example.com/article"
+  const followUp = "that seemed to work?"
 
-    assert.equal(prompt.endsWith("```\n\n"), true)
-    assert.equal(`${prompt}that seemed to work?`.includes("```\n\nthat seemed to work?"), true)
-  })
+  // Act
+  const prompt = formatPrompt({ selectionText, url, github: false })
+  const promptWithFollowUp = `${prompt}${followUp}`
 
-  const envelope = createEnvelope({
+  // Assert
+  assert.equal(prompt.endsWith("```\n\n"), true)
+  assert.equal(promptWithFollowUp.includes("```\n\nthat seemed to work?"), true)
+})
+
+test("when the selected GitHub link is not a valid URL, Firefox falls back to the page URL", () => {
+  // Arrange
+  const capture = {
     selectionText: "const value = 1",
     linkUrl: "not-a-url",
     pageUrl: "https://github.com/org/repo/pull/42",
-  })
+  }
+
+  // Act
+  const envelope = createEnvelope(capture)
+
+  // Assert
   assert.equal(envelope.metadata.url, "https://github.com/org/repo/pull/42")
 })
 
-test("Firefox client rejects empty selection and unsupported pages", () => {
-  assert.throws(
-    () =>
-      createEnvelope({
-        selectionText: "",
-        pageUrl: "https://github.com/org/repo/pull/42",
-      }),
-    /Select GitHub code/
-  )
-  assert.throws(
-    () =>
-      createEnvelope({
-        selectionText: "const value = 1",
-        pageUrl: "about:blank",
-      }),
-    /does not support this page/
-  )
+test("when there is no selected text on a GitHub pull request, Firefox rejects the handoff", () => {
+  // Arrange
+  const capture = {
+    selectionText: "",
+    pageUrl: "https://github.com/org/repo/pull/42",
+  }
+
+  // Act / Assert
+  assert.throws(() => createEnvelope(capture), /Select GitHub code/)
+})
+
+test("when selected text comes from an unsupported page, Firefox rejects the handoff", () => {
+  // Arrange
+  const capture = {
+    selectionText: "const value = 1",
+    pageUrl: "about:blank",
+  }
+
+  // Act / Assert
+  assert.throws(() => createEnvelope(capture), /does not support this page/)
 })

@@ -60,6 +60,8 @@ Use the Node version in `.tool-versions`, install with `npm ci`, and run `npm te
 
 `npm run lint` runs ESLint without fixes and fails on warnings or errors. It checks maintained JavaScript, including the extensionless Node commands in `bin`, with separate globals for Node, Firefox scripts and GNOME Shell. Generated bundles and Debian build output are excluded. TypeScript remains covered by `npm run check-types`.
 
+For Python changes, install Pyflakes on your `PATH` (for example, `pipx install pyflakes==3.4.0`) and run `npm run lint:python`. This checks the GNOME installation helper, Firefox desktop host and its test driver without modifying them. The Quality workflow runs this check separately from `npm test`.
+
 `npm test` supports dirty development checkouts. Release signing still requires clean source provenance; ordinary tests must not invoke a signing command against the contributor's checkout merely to assert forwarded arguments. Use isolated fixtures for clean/dirty source behavior and real artifact assertions for packaged provenance.
 
 `npm run test:typescript` (or `./bin/test --typescript`) runs only the TypeScript tests through the actual `tsx` loader. `.marlens-verifications.json` points the installed TypeScript runtime verifier at this tracked executable; it is a runtime check, not a substitute for `npm run check-types`. The compiler configuration checks editor TypeScript and TypeScript tests, not all JavaScript or the Go host. See [runtime and language boundaries](/docs/architecture/context-bridge.md#runtime-and-language-boundaries).

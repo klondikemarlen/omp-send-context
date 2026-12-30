@@ -20,16 +20,15 @@ function event() {
   }
 }
 
-async function runFlow(
-  nativeResponse,
-  {
-    pageUrl = "https://github.com/org/repo/pull/42/files",
-    clipboardApi = true,
-    clipboardExec = true,
-    contentReady: initialContentReady = true,
-    injectionAllowed = true,
-  } = {}
-) {
+function createBackground({
+  nativeResponse = { ok: true },
+  nativeError,
+  pageUrl = "https://github.com/org/repo/pull/42/files",
+  clipboardApi = true,
+  clipboardExec = true,
+  contentReady: initialContentReady = true,
+  injectionAllowed = true,
+} = {}) {
   const events = {
     menuClicked: event(),
     browserAction: event(),
@@ -50,6 +49,9 @@ async function runFlow(
       onMessage: events.messages,
       sendNativeMessage: async (_host, envelope) => {
         delivered.push(envelope)
+        if (nativeError) {
+          throw nativeError
+        }
         return nativeResponse
       },
       getManifest: () => ({ version: "1.7.1" }),
@@ -153,179 +155,299 @@ async function runFlow(
     Date,
   })
 
-  await events.messages.emit({ type: "toggle-debug" })
-  let error
-  try {
-    await events.commands.emit("send-context")
-  } catch (caught) {
-    error = caught
-  }
-  await new Promise((resolve) => setTimeout(resolve, 10))
   return {
     messages,
     logs,
     notifications,
     indicator,
     events,
-    clipboardText,
-    getClipboardText: () => clipboardText,
-    error,
-    injected,
+    get clipboardText() {
+      return clipboardText
+    },
+    get injected() {
+      return injected
+    },
     delivered,
+    async sendShortcut() {
+      await events.commands.emit("send-context")
+      await waitForDelivery()
+    },
   }
 }
 
-test("Firefox client falls back when the native host rejects delivery", async () => {
-  const result = await runFlow({ ok: false, error: "Invalid OMP bridge state" })
+async function startBackgroundWithDebug(options) {
+  const background = createBackground(options)
+  await background.events.messages.emit({ type: "toggle-debug" })
+  return background
+}
 
-  assert.equal(result.clipboardText, "selected:const value = 1")
+// The command and menu listeners launch delivery without returning its promise.
+// All browser operations in this fixture settle through microtasks.
+const waitForDelivery = () => new Promise((resolve) => setImmediate(resolve))
+
+test("when the native host rejects delivery, Firefox tells the user that context was copied", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+  })
+
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.equal(background.clipboardText, "selected:const value = 1")
   assert.ok(
-    result.messages.some(
+    background.messages.some(
       (message) =>
         message.type === "notify" && message.message.includes("context copied to the clipboard")
     )
   )
-  assert.ok(result.logs.some((entry) => entry.includes("native:failed:bridge-rejected")))
 })
 
-test("Firefox fallback copies the exact prompt when the Clipboard API succeeds", async () => {
-  const result = await runFlow({ ok: false, error: "Invalid OMP bridge state" })
+test("when the bridge rejects delivery, Firefox records the reason in the debug log", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+  })
 
-  assert.equal(result.clipboardText, "selected:const value = 1")
-  assert.ok(result.logs.some((entry) => entry.includes("clipboard:api-succeeded")))
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.ok(background.logs.some((entry) => entry.includes("native:failed:bridge-rejected")))
 })
 
-test("Firefox fallback uses execCommand when the Clipboard API is unavailable", async () => {
-  const result = await runFlow(
-    { ok: false, error: "Invalid OMP bridge state" },
-    {
-      clipboardApi: false,
-    }
-  )
+test("when the Clipboard API is available after native delivery fails, Firefox copies the exact prompt with it", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+  })
 
-  assert.equal(result.clipboardText, "selected:const value = 1")
-  assert.ok(result.logs.some((entry) => entry.includes("clipboard:fallback-succeeded")))
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.equal(background.clipboardText, "selected:const value = 1")
+  assert.ok(background.logs.some((entry) => entry.includes("clipboard:api-succeeded")))
 })
 
-test("Firefox fallback reports failure when clipboard writes fail", async () => {
-  const result = await runFlow(
-    { ok: false, error: "Invalid OMP bridge state" },
-    {
-      clipboardApi: false,
-      clipboardExec: false,
-    }
-  )
+test("when the Clipboard API is unavailable after native delivery fails, Firefox copies the exact prompt with execCommand", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+    clipboardApi: false,
+  })
 
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.equal(background.clipboardText, "selected:const value = 1")
+  assert.ok(background.logs.some((entry) => entry.includes("clipboard:fallback-succeeded")))
+})
+
+test("when native delivery and both clipboard methods fail, Firefox reports failure rather than success", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+    clipboardApi: false,
+    clipboardExec: false,
+  })
+
+  // Act
+  await background.sendShortcut()
+
+  // Assert
   assert.ok(
-    result.messages.some(
+    background.messages.some(
       (message) =>
         message.type === "notify" &&
         message.message.includes("Unable to deliver context to OMP or the clipboard.")
     )
   )
   assert.equal(
-    result.messages.some(
+    background.messages.some(
       (message) =>
         message.type === "notify" && message.message.includes("context copied to the clipboard")
     ),
     false
   )
-  assert.ok(result.logs.some((entry) => entry.includes("clipboard:api-failed")))
-  assert.ok(result.logs.some((entry) => entry.includes("clipboard:fallback-failed")))
-  assert.ok(result.logs.some((entry) => entry.includes("clipboard:failed")))
 })
 
-test("Firefox debug log records redacted native failures", async () => {
-  const result = await runFlow(
-    Promise.reject(
-      new Error("Native host failed at /home/marlen/secret Authorization: Bearer abc123")
-    )
-  )
-  const detail = result.logs.find((entry) => entry.includes("native:failure-detail:"))
+test("when both clipboard methods fail, Firefox logs both failures before the terminal failure", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeResponse: { ok: false, error: "Invalid OMP bridge state" },
+    clipboardApi: false,
+    clipboardExec: false,
+  })
 
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  const apiFailure = background.logs.findIndex((entry) => entry.includes("clipboard:api-failed"))
+  const fallbackFailure = background.logs.findIndex((entry) =>
+    entry.includes("clipboard:fallback-failed")
+  )
+  const terminalFailure = background.logs.findIndex((entry) => entry.includes("clipboard:failed"))
+  assert.ok(apiFailure >= 0)
+  assert.ok(fallbackFailure > apiFailure)
+  assert.ok(terminalFailure > fallbackFailure)
+})
+
+test("when the native host error contains private details, Firefox records it without the path or token", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    nativeError: new Error("Native host failed at /home/test/secret Authorization: Bearer abc123"),
+  })
+
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  const detail = background.logs.find((entry) => entry.includes("native:failure-detail:"))
   assert.match(detail, /native:failure-detail:Error: Native host failed at \[path\] \[redacted\]/)
   assert.equal(detail.includes("abc123"), false)
-  assert.equal(detail.includes("/home/marlen"), false)
+  assert.equal(detail.includes("/home/test"), false)
 })
 
-test("Firefox client does not fall back after native delivery succeeds", async () => {
-  const result = await runFlow({ ok: true })
+test("when native delivery succeeds, Firefox does not fall back", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({ nativeResponse: { ok: true } })
 
-  assert.ok(result.logs.some((entry) => entry.includes("native:succeeded")))
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.ok(background.logs.some((entry) => entry.includes("native:succeeded")))
   assert.equal(
-    result.messages.some((message) => message.type === "copy-context"),
+    background.messages.some((message) => message.type === "copy-context"),
     false
   )
+  assert.equal(background.clipboardText, "")
 })
 
-test("Firefox toolbar controls expose debug state and copy action", async () => {
-  const result = await runFlow({ ok: true })
-  const state = (await result.events.messages.emit({ type: "get-debug-state" }))[0]
+test("when debug logging is on, Firefox reports an enabled state to the popup", async () => {
+  // Arrange
+  const { events } = await startBackgroundWithDebug()
 
+  // Act
+  const [state] = await events.messages.emit({ type: "get-debug-state" })
+
+  // Assert
   assert.equal(state.enabled, true)
-  assert.equal(result.indicator.icon[48], "icons/icon-debug-48.png")
-  assert.equal(result.indicator.badgeText, "!")
-
-  const toggled = (await result.events.messages.emit({ type: "toggle-debug" }))[0]
-  assert.equal(toggled.enabled, false)
-  assert.equal(result.indicator.icon[48], "icons/icon-48.png")
-
-  const copied = (await result.events.messages.emit({ type: "copy-debug-log" }))[0]
-  assert.equal(copied.ok, true)
-  assert.match(result.getClipboardText(), /Source commit: uncommitted/)
 })
 
-test("Firefox debug export reports clipboard failure accurately", async () => {
-  const result = await runFlow(
-    { ok: true },
-    {
-      clipboardApi: false,
-      clipboardExec: false,
-    }
-  )
+test("when the user enables debug logging, Firefox shows the debug icon and badge", async () => {
+  // Arrange
+  const { events, indicator } = createBackground()
 
-  const copied = (await result.events.messages.emit({ type: "copy-debug-log" }))[0]
+  // Act
+  await events.messages.emit({ type: "toggle-debug" })
+
+  // Assert
+  assert.equal(indicator.icon[48], "icons/icon-debug-48.png")
+  assert.equal(indicator.badgeText, "!")
+})
+
+test("when debug logging is toggled off, Firefox returns to the normal toolbar icon", async () => {
+  // Arrange
+  const { events, indicator } = await startBackgroundWithDebug()
+
+  // Act
+  const [toggled] = await events.messages.emit({ type: "toggle-debug" })
+
+  // Assert
+  assert.equal(toggled.enabled, false)
+  assert.equal(indicator.icon[48], "icons/icon-48.png")
+})
+
+test("when the user copies the debug log after turning logging off, the clipboard report includes source provenance", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug()
+  await background.sendShortcut()
+  await background.events.messages.emit({ type: "toggle-debug" })
+
+  // Act
+  const [copied] = await background.events.messages.emit({ type: "copy-debug-log" })
+
+  // Assert
+  assert.equal(copied.ok, true)
+  assert.match(background.clipboardText, /Source commit: uncommitted/)
+})
+
+test("when neither clipboard method can copy the debug log, Firefox reports that the log could not be copied", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    clipboardApi: false,
+    clipboardExec: false,
+  })
+  await background.sendShortcut()
+
+  // Act
+  const [copied] = await background.events.messages.emit({ type: "copy-debug-log" })
+
+  // Assert
   assert.equal(copied.ok, false)
   assert.equal(copied.message, "Debug log could not be copied.")
 })
 
-test("Firefox client captures generic web pages through preloaded content", async () => {
-  const result = await runFlow(
-    { ok: true },
-    {
-      pageUrl: "https://example.com/article",
-    }
-  )
+test("when a web page already has capture content, Firefox sends context without injecting scripts", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({ pageUrl: "https://example.com/article" })
 
-  assert.equal(result.injected, false)
-  assert.ok(result.messages.some((message) => message.type === "capture-context"))
-  assert.ok(result.logs.some((entry) => entry.includes("native:succeeded")))
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.equal(background.injected, false)
+  assert.ok(background.messages.some((message) => message.type === "capture-context"))
+  assert.ok(background.logs.some((entry) => entry.includes("native:succeeded")))
 })
-test("Firefox client asks to reload when capture content is unavailable", async () => {
-  const result = await runFlow(
-    { ok: true },
-    {
-      pageUrl: "https://example.com/article",
-      contentReady: false,
-      injectionAllowed: false,
-    }
-  )
 
+test("when a page lacks capture content and refuses injection, Firefox asks the user to reload", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    pageUrl: "https://example.com/article",
+    contentReady: false,
+    injectionAllowed: false,
+  })
+
+  // Act
+  await background.sendShortcut()
+
+  // Assert
   assert.ok(
-    result.notifications.some((notification) => notification.message.includes("reload the page"))
+    background.notifications.some((notification) =>
+      notification.message.includes("reload the page")
+    )
   )
-  assert.ok(result.logs.some((entry) => entry.includes("capture:inject-failed")))
 })
 
-test("Firefox client sends generic selected text from the context menu", async () => {
-  const result = await runFlow(
-    { ok: true },
-    {
-      pageUrl: "https://example.com/article",
-    }
-  )
+test("when injection fails without a permissions API, the debug log records access and failure", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({
+    pageUrl: "https://example.com/article",
+    contentReady: false,
+    injectionAllowed: false,
+  })
 
-  await result.events.menuClicked.emit(
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.ok(background.logs.some((entry) => entry.includes("capture:host-access:unknown")))
+  assert.ok(background.logs.some((entry) => entry.includes("capture:inject-failed:")))
+})
+
+test("when the context menu is used after the shortcut, Firefox next delivers the menu selection and page metadata", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({ pageUrl: "https://example.com/article" })
+  await background.sendShortcut()
+
+  // Act
+  await background.events.menuClicked.emit(
     {
       menuItemId: "omp-send-context",
       pageUrl: "https://example.com/article",
@@ -337,32 +459,39 @@ test("Firefox client sends generic selected text from the context menu", async (
       title: "Test web page",
     }
   )
-  await new Promise((resolve) => setTimeout(resolve, 10))
+  await waitForDelivery()
 
-  assert.equal(result.delivered[1].prompt, "selected:menu selection")
-  assert.deepEqual(result.delivered[1].metadata, {
-    url: "https://example.com/article",
-    title: "Test web page",
-  })
-})
-test("Firefox client rejects unsupported shortcut pages", async () => {
-  const result = await runFlow(
-    { ok: true },
+  // Assert
+  assert.deepEqual(background.delivered, [
     {
-      pageUrl: "about:blank",
-    }
-  )
+      prompt: "selected:const value = 1",
+      metadata: { url: "https://example.com/article", title: "Test web page" },
+    },
+    {
+      prompt: "selected:menu selection",
+      metadata: { url: "https://example.com/article", title: "Test web page" },
+    },
+  ])
+})
 
-  assert.equal(result.injected, false)
+test("when the user invokes the shortcut on a blocked page, Firefox reports the restriction without attempting capture", async () => {
+  // Arrange
+  const background = await startBackgroundWithDebug({ pageUrl: "about:blank" })
+
+  // Act
+  await background.sendShortcut()
+
+  // Assert
+  assert.equal(background.injected, false)
   assert.equal(
-    result.messages.some((message) => message.type === "capture-context"),
+    background.messages.some((message) => message.type === "capture-context"),
     false
   )
   assert.ok(
-    result.messages.some(
+    background.messages.some(
       (message) =>
         message.type === "notify" && message.message.includes("Firefox blocks add-ons on this page")
     )
   )
-  assert.ok(result.logs.some((entry) => entry.includes("shortcut:unsupported-page")))
+  assert.ok(background.logs.some((entry) => entry.includes("shortcut:unsupported-page")))
 })
