@@ -92,7 +92,9 @@ export class TernWindow {
           this.cancellable
         )
         .catch(() => {
-          if (generation === this.generation) console.error("OMP Send Context: Tern focus write failed")
+          if (generation === this.generation) {
+            console.error("OMP Send Context: Tern focus write failed")
+          }
         })
     } catch {
       if (generation === this.generation) console.error("OMP Send Context: Tern focus unavailable")
