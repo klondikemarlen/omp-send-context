@@ -164,6 +164,7 @@
     "check-format": "prettier --check .",
     "check-types": "tsc --noEmit",
     "lint": "eslint . --max-warnings 0",
+    "lint:python": "pyflakes bin/gnome-publish.py firefox/native-host/omp-send-context-desktop-host.py test/firefox/desktop-host-scenarios.py",
     "compile": "npm run check-types && node esbuild.js",
     "format": "prettier --write .",
     "package": "npm run check-types && node esbuild.js --production",
